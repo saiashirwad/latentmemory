@@ -1,0 +1,5 @@
+Package {
+    name: "lm"
+    src: "."
+    entry: "lm.main"
+}

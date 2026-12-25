@@ -1,21 +1,23 @@
 import {randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 
-export class InputError extends Error {
-  constructor(message, status = 400) {
-    super(message)
-    this.status = status
-  }
-}
+import {Schema} from 'effect'
+import {Attempt, InputError, type Card, type Assessment} from './records.ts'
 
-function text(value, key) {
+type Page = {limit?: number, offset?: number}
+type Search = Page & {notebook?: string, query?: string}
+type Review = Page & {sessionId?: string, cardId?: string, pending?: boolean}
+
+export type Store = ReturnType<typeof openStore>
+
+function text(value: string, key: string) {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
     throw new InputError(`Expected nonempty text for ${key}`)
   }
   return value
 }
 
-export function openStore(path) {
+export function openStore(path: string) {
   const db = new DatabaseSync(path, {timeout: 5000})
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -49,7 +51,7 @@ export function openStore(path) {
   const sessions = db.prepare(`
     SELECT sessionId, count(*) AS total, max(datetime(createdAt, 'subsec')) AS lastAttempt,
       sum(NOT EXISTS(SELECT 1 FROM assessments WHERE attemptId = attempts.id)) AS pending
-    FROM attempts GROUP BY sessionId ORDER BY lastAttempt DESC, max(rowid) DESC
+    FROM attempts GROUP BY sessionId ORDER BY lastAttempt DESC, max(rowid) DESC LIMIT ? OFFSET ?
   `)
   const byId = db.prepare('SELECT * FROM attempts WHERE id = ?')
   const feedback = db.prepare('SELECT * FROM assessments WHERE attemptId = ? ORDER BY rowid')
@@ -59,63 +61,60 @@ export function openStore(path) {
     notebooks: () => db.prepare(`
       SELECT notebook AS name, count(*) AS count FROM cards GROUP BY notebook ORDER BY notebook
     `).all(),
-    find({notebook, query = ''} = {}) {
+    find({notebook, query = '', limit, offset = 0}: Search = {}) {
       const cards = notebook == null
         ? db.prepare('SELECT * FROM cards ORDER BY rowid').all()
         : db.prepare('SELECT * FROM cards WHERE notebook = ? ORDER BY rowid').all(notebook)
-      return query ? cards.filter(card => [card.prompt, card.context, card.notebook].some(
-        part => part.toLowerCase().includes(query.toLowerCase())
+      const matches = query ? cards.filter(card => [card.prompt, card.context, card.notebook].some(
+        part => String(part).toLowerCase().includes(query.toLowerCase())
       )) : cards
+      return matches.slice(offset, limit === undefined ? undefined : offset + limit)
     },
-    add({notebook = 'Inbox', prompt, context = ''}) {
+    add({notebook = 'Inbox', prompt, context = ''}: {notebook?: string, prompt: string, context?: string}) {
       const name = text(notebook, 'notebook').trim()
       const question = text(prompt, 'prompt').trim()
       if (context !== '') text(context, 'context')
       db.prepare('INSERT INTO cards VALUES (?, ?, ?, ?, ?) ON CONFLICT(notebook, prompt) DO NOTHING')
         .run(randomUUID(), name, question, context, new Date().toISOString())
-      const card = db.prepare('SELECT * FROM cards WHERE notebook = ? AND prompt = ?').get(name, question)
+      const card = db.prepare('SELECT * FROM cards WHERE notebook = ? AND prompt = ?').get(name, question) as typeof Card.Type
       if (card.context !== context) throw new InputError('This prompt already exists with different context')
       return card
     },
-    accept(attempt) {
-      const fields = ['id', 'sessionId', 'cardId', 'transcript', 'createdAt']
-      if (!attempt || typeof attempt !== 'object' || Object.keys(attempt).length !== fields.length) {
-        throw new InputError(`Expected only ${fields.join(', ')}`)
-      }
-      const values = fields.map(key => text(attempt[key], key))
-      if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(attempt.createdAt)
-          || !Number.isFinite(Date.parse(attempt.createdAt))) {
-        throw new InputError('Expected an ISO 8601 timestamp with time zone')
-      }
-      if (!db.prepare('SELECT 1 FROM cards WHERE id = ?').get(attempt.cardId)) {
-        throw new InputError('Unknown card', 404)
-      }
-      // A lost HTTP reply may cause the same insert again. Never overwrite an existing attempt.
+    accept(input: unknown) {
+      const attempt = Schema.decodeUnknownOption(Attempt, {onExcessProperty: 'error'})(input)
+      if (attempt._tag === 'None') throw new InputError('Expected id, sessionId, cardId, transcript and an ISO 8601 createdAt')
+      const {id, sessionId, cardId, transcript, createdAt} = attempt.value
+      if (!db.prepare('SELECT 1 FROM cards WHERE id = ?').get(cardId)) throw new InputError('Unknown card', 404)
+      // A retry repairs the file too, even if the previous process died after SQLite committed.
       const result = db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING')
-        .run(...values)
+        .run(id, sessionId, cardId, transcript, createdAt)
       if (!result.changes) {
-        const existing = byId.get(attempt.id)
-        if (fields.some(key => attempt[key] !== existing[key])) {
+        const existing = byId.get(id)!
+        if (Object.entries(attempt.value).some(([key, value]) => value !== existing[key])) {
           throw new InputError('Attempt ID already has a different answer or metadata', 409)
         }
       }
-      return {id: attempt.id}
+      return {id}
     },
-    sessions: () => sessions.all(),
-    review({sessionId, cardId, pending = false} = {}) {
-      if (!sessionId && !cardId && !pending) sessionId = sessions.get()?.sessionId
+    sessions: ({limit = -1, offset = 0}: Page = {}) => sessions.all(limit, offset),
+    review({sessionId, cardId, pending = false, limit = -1, offset = 0}: Review = {}) {
+      if (!sessionId && !cardId && !pending) sessionId = sessions.get(1, 0)?.sessionId as string | undefined
       const rows = db.prepare(`
         SELECT a.*, c.notebook, c.prompt, c.context FROM attempts a JOIN cards c ON c.id = a.cardId
         WHERE (? IS NULL OR a.sessionId = ?) AND (? IS NULL OR a.cardId = ?)
           AND (? = 0 OR NOT EXISTS(SELECT 1 FROM assessments WHERE attemptId = a.id))
-        ORDER BY julianday(a.createdAt), a.rowid
-      `).all(sessionId ?? null, sessionId ?? null, cardId ?? null, cardId ?? null, Number(pending))
-      return rows.map(row => ({...row, assessments: feedback.all(row.id)}))
+        ORDER BY julianday(a.createdAt), a.rowid LIMIT ? OFFSET ?
+      `).all(sessionId ?? null, sessionId ?? null, cardId ?? null, cardId ?? null, Number(pending), limit, offset)
+      return rows.map(row => ({...row as typeof Attempt.Type, assessments: feedback.all(row.id)}))
     },
-    assess({attemptId, feedback}) {
+    assess({attemptId, feedback}: {attemptId: string, feedback: string}) {
       if (!byId.get(text(attemptId, 'attemptId'))) throw new InputError('Unknown attempt')
-      return db.prepare('INSERT INTO assessments VALUES (?, ?, ?, ?) RETURNING *')
-        .get(randomUUID(), attemptId, text(feedback, 'feedback'), new Date().toISOString())
+      db.prepare(`
+        INSERT INTO assessments SELECT ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM assessments WHERE attemptId = ? AND feedback = ?)
+      `).run(randomUUID(), attemptId, text(feedback, 'feedback'), new Date().toISOString(), attemptId, feedback)
+      const saved = db.prepare('SELECT * FROM assessments WHERE attemptId = ? AND feedback = ?').get(attemptId, feedback) as typeof Assessment.Type
+      return saved
     },
   }
 }

@@ -4,13 +4,15 @@ import {once} from 'node:events'
 import {mkdtempSync, rmSync, statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import test from 'node:test'
-import {simulatorSpeech} from './simulator.mjs'
-import {agentPlist} from './launchd.mjs'
-import {openStore} from './store.mjs'
-import {activeIP, pairingToken, syncServer} from './sync.mjs'
+import type {AddressInfo} from 'node:net'
+import type {IncomingMessage} from 'node:http'
+import test, {type TestContext} from 'node:test'
+import {simulatorSpeech} from './simulator.ts'
+import {agentPlist} from './launchd.ts'
+import {openStore} from './store.ts'
+import {activeIP, pairingToken, syncServer} from './sync.ts'
 
-function setup(t) {
+function setup(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'latentmemory-'))
   const path = join(home, 'memory.sqlite')
   const store = openStore(path)
@@ -18,7 +20,7 @@ function setup(t) {
     store.close()
     rmSync(home, {recursive: true, force: true})
   })
-  const cli = (args, input) => execFileSync(process.execPath, [join(import.meta.dirname, 'lm.mjs'), ...args], {
+  const cli = (args: string[], input?: string) => execFileSync(join(import.meta.dirname, '../lm'), args, {
     env: {...process.env, LM_HOME: home}, input, encoding: 'utf8',
   })
   return {home, store, cli}
@@ -38,8 +40,8 @@ test('phone auth, notebook selection, exact retry and conflict preservation', as
   const server = syncServer(store, token).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const base = 'http://127.0.0.1:' + server.address().port + '/v1/'
-  const request = (path, body, key = token) => fetch(base + path, {
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1/'
+  const request = (path: string, body?: unknown, key = token) => fetch(base + path, {
     method: body ? 'POST' : 'GET', body: JSON.stringify(body),
     headers: {authorization: 'Bearer ' + key, 'content-type': 'application/json'},
   })
@@ -89,19 +91,19 @@ test('late sync, cross-session history, feedback and duplicate prompts', t => {
   cli(['assess', '--attempt-id', 'one', '--feedback', 'First note'])
   cli(['assess', '--attempt-id', 'one', '--feedback', 'Second note'])
   assert.equal(store.sessions()[0].pending, 0)
-  assert.deepEqual(JSON.parse(cli(['review', '--pending'])).map(a => a.id), ['earlier'])
+  assert.deepEqual(JSON.parse(cli(['review', '--pending'])).map((a: {id: string}) => a.id), ['earlier'])
   const history = JSON.parse(cli(['review', '--card-id', cardId]))
   assert.equal(history.length, 2)
-  assert.deepEqual(history[1].assessments.map(a => a.feedback), ['First note', 'Second note'])
+  assert.deepEqual(history[1].assessments.map((a: {feedback: string}) => a.feedback), ['First note', 'Second note'])
   assert.equal(history[1].transcript, answer.transcript)
 })
 
 test('stdio MCP handshake and capture-to-feedback workflow against the same SQLite store', t => {
   const {store, cli} = setup(t)
-  const call = (name, args) => ({method: 'tools/call', params: {name, arguments: args}})
-  function mcp(...requests) {
+  const call = (name: string, args?: object) => ({method: 'tools/call', params: {name, arguments: args}})
+  function mcp(...requests: object[]) {
     const messages = [
-      {method: 'initialize', params: {protocolVersion: '2025-06-18'}},
+      {method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name:'test',version:'1'}}},
       {method: 'notifications/initialized', id: undefined}, ...requests,
     ]
     const input = messages.map((m, id) => JSON.stringify({jsonrpc: '2.0', id, ...m})).join('\n') + '\n'
@@ -109,7 +111,7 @@ test('stdio MCP handshake and capture-to-feedback workflow against the same SQLi
     assert.equal(init.result.protocolVersion, '2025-06-18')
     assert.match(init.result.instructions, /approval/)
     assert.equal(responses.length, requests.length)
-    return responses.map(r => r.result)
+    return responses.sort((a, b) => a.id - b.id).map(r => r.result)
   }
   const [list, created, invalid] = mcp(
     {method: 'tools/list'}, call('add_card', {prompt: 'What is Pin?'}), call('add_card', {prompt: 42}),
@@ -144,10 +146,10 @@ test('launchd paths with spaces, custom port and optional Tailscale', {skip: pro
   for (const tailscale of [true, false]) {
     const home = '/tmp/Latent & Memory'
     const input = agentPlist({home, port: 18181, tailscale})
-    const config = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], {input}))
+    const config = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '-'], {input, encoding: 'utf8'}))
     assert.equal(config.EnvironmentVariables.LM_HOME, home)
     assert.equal(config.EnvironmentVariables.LM_PORT, '18181')
-    assert.equal(config.ProgramArguments.includes('--tailscale'), tailscale)
+    assert.equal(JSON.parse(config.ProgramArguments[2]).Serve.tailscale, tailscale)
     assert.equal(config.KeepAlive, true)
   }
 })
@@ -155,12 +157,12 @@ test('launchd paths with spaces, custom port and optional Tailscale', {skip: pro
 test('simulator speech accepts only authenticated loopback audio', async t => {
   const {store} = setup(t)
   for (const [localAddress, remoteAddress] of [['100.70.0.5', '127.0.0.1'], ['127.0.0.1', '100.70.0.2']]) {
-    await assert.rejects(simulatorSpeech({socket: {localAddress, remoteAddress}}), {status: 404})
+    await assert.rejects(simulatorSpeech({socket: {localAddress, remoteAddress}} as IncomingMessage), {status: 404})
   }
   const server = syncServer(store, 'private', simulatorSpeech).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const url = 'http://127.0.0.1:' + server.address().port + '/v1/simulator/speech'
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1/simulator/speech'
   assert.equal((await fetch(url, {method: 'POST'})).status, 401)
   assert.equal((await fetch(url, {method: 'POST', headers: {authorization: 'Bearer private'}})).status, 415)
 })

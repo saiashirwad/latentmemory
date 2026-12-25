@@ -8,8 +8,8 @@ node --input-type=module - "$scratch" <<'JS'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {openStore} from './mac/store.mjs'
-import {syncServer} from './mac/sync.mjs'
+import {openStore} from './mac/store.ts'
+import {syncServer} from './mac/sync.ts'
 
 const dir = process.argv[2]
 const store = openStore(dir + '/test.sqlite')

@@ -1,3 +1,4 @@
+import type {IncomingMessage} from 'node:http'
 import {execFile, execFileSync} from 'node:child_process'
 import {mkdirSync} from 'node:fs'
 import {mkdtemp, open, rm} from 'node:fs/promises'
@@ -5,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
-import {InputError} from './store.mjs'
+import {InputError} from './records.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const executable = join(root, '.build/simulator-speech')
@@ -19,7 +20,7 @@ export function buildSpeechHost() {
 
 // Never enabled on the Tailscale listener. A simulator runs on this same
 // Mac. No filenames, commands, or remote service URLs come from the caller.
-export async function simulatorSpeech(req) {
+export async function simulatorSpeech(req: IncomingMessage) {
   if (req.socket.localAddress !== '127.0.0.1' || req.socket.remoteAddress !== '127.0.0.1') {
     throw new InputError('Not found', 404)
   }

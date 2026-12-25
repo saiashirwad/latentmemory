@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+export PATH="$HOME/.blood/bin:$PATH"
+root=$(dirname "$(realpath "$0")")
+export LM_SERVICE="$root/mac/lm.ts"
+bin="$root/.build/lm"
+if [ ! -x "$bin" ] || [ "$root/cli/main.blood" -nt "$bin" ] || [ "$root/cli/package.blood" -nt "$bin" ]; then
+    mkdir -p "$root/.build"
+    (cd "$root/cli" && blood build lm.main -o "$bin.$$") >&2
+    mv "$bin.$$" "$bin"
+fi
+if [ "${1:-}" = setup ] && { [ ! -e "$root/mac/node_modules/.package-lock.json" ] || [ "$root/mac/package-lock.json" -nt "$root/mac/node_modules/.package-lock.json" ]; }; then
+    (cd "$root/mac" && npm ci --ignore-scripts --no-audit --no-fund) >&2
+fi
+exec "$bin" "$@"

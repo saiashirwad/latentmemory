@@ -1,3 +1,7 @@
+import {Effect} from 'effect'
+import type {IncomingMessage} from 'node:http'
+import type {Store} from './store.ts'
+type Speech = ((req: IncomingMessage) => Promise<{transcript: string}>) | null
 import {execFile} from 'node:child_process'
 import {randomBytes, timingSafeEqual} from 'node:crypto'
 import {readFileSync, writeFileSync} from 'node:fs'
@@ -6,21 +10,21 @@ import {isIPv4} from 'node:net'
 import {networkInterfaces} from 'node:os'
 import {join} from 'node:path'
 import {promisify} from 'node:util'
-import {InputError} from './store.mjs'
+import {InputError} from './records.ts'
 
-export function pairingToken(home) {
+export function pairingToken(home: string) {
   const path = join(home, 'token')
   try {
     writeFileSync(path, randomBytes(32).toString('base64url'), {flag: 'wx', mode: 0o600})
   } catch (error) {
-    if (error.code !== 'EEXIST') throw error
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
   }
   const token = readFileSync(path, 'utf8').trim()
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Invalid pairing token file')
   return token
 }
 
-async function readAttempt(req) {
+async function readAttempt(req: IncomingMessage) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new InputError('Expected application/json', 415)
   }
@@ -38,19 +42,21 @@ async function readAttempt(req) {
   }
 }
 
-export function syncServer(store, token, speech = null) {
+export function syncServer(store: Store, token: string, speech: Speech = null) {
   const secret = Buffer.from('Bearer ' + token)
   return createServer({requestTimeout: 30000}, async (req, res) => {
-    const respond = (code, obj) => {
+    const respond = (code: number, obj: unknown) => {
       res.writeHead(code, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'})
       res.end(JSON.stringify(obj))
     }
-    const auth = Buffer.from(req.headers.authorization ?? '')
-    if (auth.length !== secret.length || !timingSafeEqual(auth, secret)) {
-      return respond(401, {error: 'Pairing token required'})
-    }
     try {
-      const url = new URL(req.url, 'http://localhost')
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      const header = req.headers.authorization ?? ''
+      const auth = Buffer.from(header)
+      const master = auth.length === secret.length && timingSafeEqual(auth, secret)
+      if (!master) {
+        return respond(401, {error: 'Pairing token required'})
+      }
       switch (`${req.method} ${url.pathname}`) {
         case 'GET /v1/notebooks':
           return respond(200, {notebooks: store.notebooks()})
@@ -69,7 +75,7 @@ export function syncServer(store, token, speech = null) {
       }
     } catch (error) {
       if (error instanceof InputError) return respond(error.status, {error: error.message})
-      console.error('Sync failed', error.code ?? error.name)
+      console.error('Sync failed', error instanceof Error ? error.name : 'Unexpected error')
       respond(500, {error: 'Could not complete sync'})
     }
   })
@@ -77,9 +83,9 @@ export function syncServer(store, token, speech = null) {
 
 // A stopped Tailscale client can still report a cached address. Require a running
 // client and an assigned local Tailscale IPv4. Never bind to all interfaces.
-export function activeIP(status, interfaces) {
+export function activeIP(status: {BackendState: string, TailscaleIPs?: string[]}, interfaces: Record<string, {address: string}[] | undefined>) {
   if (status.BackendState !== 'Running') return
-  const assigned = Object.values(interfaces).flat().map(i => i.address)
+  const assigned = Object.values(interfaces).flat().map(i => i?.address)
   return status.TailscaleIPs?.find(ip =>
     isIPv4(ip) && ip.startsWith('100.') && Number(ip.split('.')[1]) >= 64 &&
     Number(ip.split('.')[1]) <= 127 && assigned.includes(ip))
@@ -87,7 +93,7 @@ export function activeIP(status, interfaces) {
 
 export async function tailnetIP() {
   const interfaces = networkInterfaces()
-  if (!Object.values(interfaces).flat().some(i => i.address.startsWith('100.'))) return
+  if (!Object.values(interfaces).flat().some(i => i?.address.startsWith('100.'))) return
   try {
     const {stdout} = await promisify(execFile)('tailscale', ['status', '--json'], {
       timeout: 5000, maxBuffer: 8 * 1024 * 1024,
@@ -98,32 +104,36 @@ export async function tailnetIP() {
   }
 }
 
-export function serve(store, token, port, tailscale, speech = null) {
-  const start = host => syncServer(store, token, host === '127.0.0.1' ? speech : null).listen(port, host, () => {
-    console.error(`Latent Memory on http://${host}:${port}`)
-  })
-  start('127.0.0.1').on('error', error => {
-    console.error('Loopback listener failed', error.message)
-    process.exit(1)
-  })
-  if (!tailscale) return
+export function serve(store: Store, token: string, port: number, tailscale: boolean, speech: Speech = null) {
+  const listen = (host: string) => Effect.acquireRelease(
+    Effect.sync(() => syncServer(store, token, host === '127.0.0.1' ? speech : null)),
+    server => Effect.sync(() => { server.close(); server.closeAllConnections() }),
+  ).pipe(Effect.tap(server => Effect.callback<void, Error>(resume => {
+    server.once('error', error => resume(Effect.fail(error)))
+    server.listen(port, host, () => {
+      console.error(`Latent Memory on http://${host}:${port}`)
+      resume(Effect.void)
+    })
+  })))
 
-  // Follow disconnects, delays at login and changes of tailnet address.
-  let listener
-  async function refresh() {
-    const ip = await tailnetIP()
-    if (listener && listener.address()?.address !== ip) {
-      listener.close()
-      listener.closeAllConnections()
-      listener = undefined
-    }
-    if (ip && !listener) {
-      listener = start(ip).on('error', error => {
+  return Effect.gen(function*() {
+    yield* listen('127.0.0.1')
+    if (!tailscale) return yield* Effect.never
+    // Each address owns a scope. Disconnecting closes all its connections
+    // before we bind a new address. Loopback survives VPN restarts.
+    while (true) {
+      const ip = yield* Effect.promise(tailnetIP)
+      if (!ip) {
+        yield* Effect.sleep('10 seconds')
+        continue
+      }
+      yield* Effect.gen(function*() {
+        yield* listen(ip)
+        do { yield* Effect.sleep('10 seconds') } while ((yield* Effect.promise(tailnetIP)) === ip)
+      }).pipe(Effect.scoped, Effect.catch(error => Effect.gen(function*() {
         console.error('Tailnet listener failed', error.message)
-        listener = undefined
-      })
+        yield* Effect.sleep('10 seconds')
+      })))
     }
-    setTimeout(refresh, 30000).unref()
-  }
-  refresh()
+  })
 }

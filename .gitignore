@@ -4,3 +4,5 @@ blood/
 .DS_Store
 xcuserdata/
 *.xcuserstate
+
+node_modules/

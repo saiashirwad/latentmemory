@@ -5,9 +5,9 @@ import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {copyFileSync, readdirSync, unlinkSync} from 'node:fs'
 import {resolve} from 'node:path'
-import {openStore} from '../mac/store.mjs'
-import {buildSpeechHost, simulatorSpeech} from '../mac/simulator.mjs'
-import {syncServer} from '../mac/sync.mjs'
+import {openStore} from '../mac/store.ts'
+import {buildSpeechHost, simulatorSpeech} from '../mac/simulator.ts'
+import {syncServer} from '../mac/sync.ts'
 
 const simulator = process.argv[2]
 if (!simulator) throw new Error('Run node tests/simulator.mjs <simulator UDID>')

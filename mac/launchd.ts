@@ -7,11 +7,13 @@ import {fileURLToPath} from 'node:url'
 
 const label = 'app.latentmemory.sync'
 
-export function agentPlist({home, port, tailscale, speech}) {
-  const script = fileURLToPath(new URL('./lm.mjs', import.meta.url))
+type Settings = {home: string, port: number, tailscale: boolean, speech?: boolean}
+
+export function agentPlist({home, port, tailscale, speech}: Settings) {
+  const script = fileURLToPath(new URL('./lm.ts', import.meta.url))
   const config = {
     Label: label,
-    ProgramArguments: [process.execPath, script, 'serve', ...(tailscale ? ['--tailscale'] : []), ...(speech ? ['--simulator-speech'] : [])],
+    ProgramArguments: [process.execPath, script, JSON.stringify({Serve: {tailscale, simulator_speech: !!speech}})],
     EnvironmentVariables: {
       LM_HOME: home, LM_PORT: String(port),
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:/Applications/Tailscale.app/Contents/MacOS',
@@ -25,10 +27,10 @@ export function agentPlist({home, port, tailscale, speech}) {
   })
 }
 
-export async function launchAgent(options) {
+export async function launchAgent(options: Settings & {install: boolean}) {
   const folder = join(homedir(), 'Library/LaunchAgents')
   const path = join(folder, label + '.plist')
-  const domain = 'gui/' + process.getuid()
+  const domain = 'gui/' + process.getuid!()
   const service = domain + '/' + label
   const launchctl = '/bin/launchctl'
   if (options.install) {
@@ -48,9 +50,9 @@ export async function launchAgent(options) {
       if (result.status !== 5 || tries >= 8) throw result.error ?? new Error(result.stderr)
       await delay(250)
     }
-    console.log(`Installed ${path}\nListener log  ${join(options.home, 'sync.log')}`)
+    console.error(`Installed ${path}\nListener log  ${join(options.home, 'sync.log')}`)
   } else {
     rmSync(path, {force: true})
-    console.log('Removed the LaunchAgent. Local answers, cards and pairing token are unchanged.')
+    console.error('Removed the LaunchAgent. Local answers, cards and pairing token are unchanged.')
   }
 }

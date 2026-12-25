@@ -1,0 +1,84 @@
+namespace lm
+
+/// The native front end owns the command vocabulary and help. The local
+/// service receives one typed request. Neither side interprets shell syntax.
+@derive(cli.Command, std.Json)
+@cli.Command(name: "lm", about: "Latent Memory • local notebooks and walking reviews", version: "0.2.0", after_help: "Start with lm setup. Use lm <command> --help for options.")
+pub enum Command {
+    @cli.Command(help: "Install the Tailscale login service")
+    Setup {
+        @cli.Command(help: "Enable speech on this Mac for Simulator only")
+        simulator_speech: bool,
+    },
+    @cli.Command(help: "Print local stdio configuration for an agent")
+    McpConfig,
+    @cli.Command(help: "Start the agent server on stdio")
+    Mcp,
+    @cli.Command(help: "List notebooks and card counts")
+    Notebooks,
+    @cli.Command(help: "Search prompts, context and notebook names")
+    Find { query: Option<str>, notebook: Option<str>, limit: Option<u64>, offset: Option<u64> },
+    @cli.Command(help: "Save one approved question")
+    Add { prompt: str, notebook: Option<str>, context: Option<str> },
+    @cli.Command(help: "List walks, most recent first")
+    Sessions { limit: Option<u64>, offset: Option<u64> },
+    @cli.Command(help: "Read a walk, a card’s history or pending answers")
+    Review { session_id: Option<str>, card_id: Option<str>, pending: bool, limit: Option<u64>, offset: Option<u64> },
+    @cli.Command(help: "Append feedback to one answer")
+    Assess { attempt_id: str, feedback: str },
+    @cli.Command(help: "Run the service in foreground")
+    Serve { tailscale: bool, simulator_speech: bool },
+    @cli.Command(help: "Configure the login service only")
+    Install { tailscale: bool, simulator_speech: bool },
+    @cli.Command(help: "Remove the login service and keep the library")
+    Uninstall,
+}
+
+priv fn request(args: Vec<str>) -> str fails { cli.Usage } {
+    let command: Command = cli.parse<Command>(args)?
+    std.json.encode(command)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = std.os.args()
+            if args.len() == 0 { args.push("--help") }
+            let payload = request(args)?
+            let argv: Vec<std.bytes.Bytes> = Vec.new()
+            for word in ["node", std.os.env("LM_SERVICE")?, payload] {
+                let arg = std.bytes.Bytes.new()
+                arg.push_str(word)
+                argv.push(move arg)
+            }
+            let result = std.sys.run_raw_inherit(std.sys.RawCommand.new(move argv), std.sys.SpawnOptions {
+                stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: false,
+            })?
+            match result {
+                .Code { code } => code,
+                _ => 1u8,
+            }
+        } catch {
+            cli.Usage { message, usage, code, .. } => {
+                std.sys.Stdio.eprintln(message)
+                if code != 0 && usage.len() > 0 { std.sys.Stdio.eprintln(usage) }
+                code
+            },
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("Cannot start the Mac service. Check Node 26 on PATH."); 1u8 },
+            std.NotFound { .. } => { std.sys.Stdio.eprintln("Run ./lm from the project."); 1u8 },
+        }
+    }
+}
+
+test "review accepts a card history and pending filter" {
+    let cmd = request(["review", "--card-id", "a", "--pending"])?
+    let parsed = std.json.decode<Command>(cmd)?
+    assert parsed is .Review { card_id: .Some("a"), pending: true, .. }
+}
+
+test "capture requires a prompt" {
+    let rejected = try { let _ = request(["add", "--context", "why"])?; false } catch {
+        cli.Usage { code, .. } => code != 0,
+    }
+    assert rejected
+}
