@@ -5,7 +5,7 @@ import {existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writ
 import {createServer} from 'node:http'
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
-import {NodeOAuthClient, type NodeSavedSession, type NodeSavedState, type OAuthSession} from '@atproto/oauth-client-node'
+import {NodeOAuthClient, type NodeSavedSession, type NodeSavedState, type OAuthSession, type NodeOAuthClientOptions} from '@atproto/oauth-client-node'
 import {isValidDid, isValidHandle} from '@atproto/syntax'
 import lockfile from 'proper-lockfile'
 import {InputError} from './records.ts'
@@ -49,7 +49,14 @@ export async function fixtureAccount(path: string): Promise<Account> {
   }
 }
 
-export function oauth(home = authHome) {
+function browser(url: URL) {
+  console.error('Approve Latent Memory in your browser.\n' + url)
+  if (process.platform === 'darwin') execFile('open', [url.href], () => {})
+}
+
+type Resolver = Pick<NodeOAuthClientOptions, 'allowHttp' | 'plcDirectoryUrl' | 'handleResolver'>
+
+export function oauth(home = authHome, resolver: Resolver = {}) {
   mkdirSync(home, {mode: 0o700, recursive: true})
   privatePath(home, true)
   const file = join(home, 'session.json')
@@ -62,6 +69,7 @@ export function oauth(home = authHome) {
   const remove = () => rmSync(file, {force: true})
   const states = new Map<string, NodeSavedState>()
   const client = new NodeOAuthClient({
+    ...resolver,
     clientMetadata: {
       client_id: clientId, redirect_uris: [callback], scope, token_endpoint_auth_method: 'none',
       response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], dpop_bound_access_tokens: true,
@@ -106,14 +114,14 @@ export function oauth(home = authHome) {
       try { await (await client.restore(did, false)).signOut() }
       finally { if (active() === did) remove() }
     },
-    async login(handle: string) {
+    async login(handle: string, openBrowser: (url: URL) => void | Promise<void> = browser) {
       if (!isValidHandle(handle)) throw new InputError('Use an AT handle, for example alice.bsky.social.')
       if (active()) throw new InputError('Run lm-at logout before signing in again.')
       const result = Promise.withResolvers<OAuthSession>()
       let accepting = true
       await using server = createServer(async (req, res) => {
-        const url = new URL(req.url ?? '/', callback)
-        if (!accepting || req.method !== 'GET' || req.headers.host !== '127.0.0.1:' + port ||
+        const url = URL.parse(req.url ?? '/', callback)
+        if (!url || !accepting || req.method !== 'GET' || req.headers.host !== '127.0.0.1:' + port ||
             url.origin + url.pathname !== callback || !states.has(url.searchParams.get('state') ?? '')) {
           res.writeHead(404).end()
           return
@@ -133,8 +141,7 @@ export function oauth(home = authHome) {
       }).listen(port, '127.0.0.1')
       await once(server, 'listening')
       const url = await client.authorize(handle, {scope, signal: AbortSignal.timeout(30_000)})
-      console.error('Approve Latent Memory in your browser.\n' + url)
-      if (process.platform === 'darwin') execFile('open', [url.href], () => {})
+      void Promise.resolve(openBrowser(url)).catch(result.reject)
       const timeout = setTimeout(() => result.reject(new InputError('Sign-in timed out.')), 180_000)
       try { return await result.promise } finally { clearTimeout(timeout) }
     },

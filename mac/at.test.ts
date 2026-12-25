@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import {execFileSync, spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createInterface} from 'node:readline'
+import test from 'node:test'
+import {Effect} from 'effect'
+import {oauth} from './at-auth.ts'
+import {space} from './at-space.ts'
+
+const fixture = join(import.meta.dirname, '../tests/at-pds')
+test('scoped OAuth to a real local PDS creates only personal records and survives CLI restarts', {
+  skip: !existsSync(join(fixture, 'node_modules')) && 'Run npm ci in tests/at-pds for the OAuth integration test.',
+  timeout: 30_000,
+}, async t => {
+  const server = spawn(process.execPath, [join(fixture, 'serve.ts')], {
+    env: {...process.env, LM_TEST_PDS_OAUTH: '1', LM_TEST_PDS_PORT: '0'},
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const exited = once(server, 'exit')
+  const home = mkdtempSync(join(tmpdir(), 'lm-at-oauth-'))
+  t.after(async () => {
+    if (server.exitCode === null) server.kill('SIGTERM')
+    await exited
+    rmSync(home, {recursive: true, force: true})
+  })
+  const {value: path} = await createInterface({input: server.stdout})[Symbol.asyncIterator]().next()
+  assert.ok(path)
+  const {identifier, did, plcDirectoryUrl, consentURL, service} = JSON.parse(readFileSync(path, 'utf8'))
+  const resolver = {allowHttp: true, plcDirectoryUrl, handleResolver: {resolve: async () => did}}
+  {
+    await using auth = oauth(home, resolver)
+    const session = await auth.login(identifier, async url => {
+      const result = await fetch(consentURL, {method: 'POST', body: JSON.stringify({url}), redirect: 'error'})
+      assert.equal(result.status, 200)
+      const {redirect} = await result.json()
+      assert.equal(new URL(redirect).origin, 'http://127.0.0.1:48137')
+      assert.equal((await fetch(redirect, {redirect: 'error'})).status, 200)
+    })
+    assert.equal(session.did, did)
+    assert.equal(statSync(join(home, 'session.json')).mode & 0o777, 0o600)
+    const {open, dispatch} = space(session)
+    await assert.rejects(Effect.runPromise(open(false)), /No personal Space/)
+    await Effect.runPromise(open(true))
+    await Effect.runPromise(dispatch('Add', {prompt: 'Private OAuth test?'}))
+  }
+  {
+    await using auth = oauth(home, resolver)
+    const session = await auth.restore()
+    const {dispatch} = space(session)
+    const cards = await Effect.runPromise(dispatch('Find', {})) as object[]
+    assert.equal(cards.length, 1)
+    const query = new URLSearchParams({repo: did, collection: 'app.latentmemory.entry'})
+    const publicFeed = await fetch(service + '/xrpc/com.atproto.repo.listRecords?' + query)
+    assert.deepEqual((await publicFeed.json()).records, [])
+    // Cross-process checks prove that a long-lived agent and the CLI both
+    // read from the PDS, without opening the user's local-first library.
+    const cli = (args: string[], input = '') => execFileSync(process.execPath,
+      [join(import.meta.dirname, 'lm-at.ts'), ...args],
+      {env: {...process.env, LM_AT_FIXTURE: path}, input, encoding: 'utf8'})
+    const messages = [
+      {id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '1'}}},
+      {method: 'notifications/initialized'},
+      {id: 2, method: 'tools/list'},
+      {id: 3, method: 'tools/call', params: {name: 'add_card', arguments: {prompt: 'MCP test?'}}},
+    ]
+    const output = cli(['mcp'], messages.map(m => JSON.stringify({jsonrpc: '2.0', ...m}) + '\n').join(''))
+    const replies = output.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id)
+    assert.equal(replies[0].result.serverInfo.name, 'latentmemory-at')
+    assert.equal(replies[1].result.tools.length, 9)
+    assert.equal(replies[2].result.structuredContent.prompt, 'MCP test?')
+    assert.equal(JSON.parse(cli(['find', '--query', 'MCP']))[0].id, replies[2].result.structuredContent.id)
+    assert.equal((await Effect.runPromise(dispatch('Find', {})) as object[]).length, 2)
+    await auth.logout()
+    assert.equal(auth.active(), undefined)
+  }
+})
+
+const did = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa'
+const uri = 'at:space/' + did + '/app.latentmemory.library/personal'
+const collection = 'app.latentmemory.entry'
+const policy = 'com.atproto.personalspace.policy'
+const createdAt = '2026-12-25T08:00:00.000Z'
+
+test('only the personal policy can open, and policy changes abort publication', async () => {
+  let reads = 0
+  const calls: string[] = []
+  const {dispatch} = space({
+    did, async fetchHandler(path) {
+      const method = path.split('?')[0].split('.').at(-1)!
+      calls.push(method)
+      if (method === 'getSpace') return Response.json({space: uri, policy: {
+        $type: ++reads === 1 ? policy : 'com.atproto.memberspace.policy',
+      }})
+      return Response.json({records: []})
+    },
+  })
+  await assert.rejects(Effect.runPromise(dispatch('Add', {prompt: 'Personal?'})), /personal Space/)
+  await assert.rejects(Effect.runPromise(dispatch('Find', {})), /personal Space/)
+  assert.deepEqual(calls, ['getSpace', 'listRecords', 'getSpace', 'getSpace'])
+})
+
+test('unordered pages preserve a mixed walk, thread receipts, assessments and retry identity', async () => {
+  const records = new Map<string, object>()
+  function save(kind: string, id: string, attrs: object) {
+    records.set(kind + '-' + id, {$type: collection, kind, id, ...attrs})
+  }
+  save('cards', 'recall', {createdAt, prompt: 'Why?', notebook: 'Rust', context: 'Evaluation notes'})
+  for (const id of ['q1', 'q2']) save('questions', id, {
+    createdAt, prompt: id, notebook: 'Rust', quote: 'Example', reason: 'Scope', threadId: 'thread', brief: '',
+  })
+  const answers = [
+    {id: 'r1', createdAt, cardId: 'recall', sessionId: 's', transcript: 'Answer\n'.repeat(20_000)},
+    {id: 'r2', createdAt, cardId: 'q1', sessionId: 's', transcript: 'A suggestion'},
+  ]
+  save('walks', 's', {attempts: answers})
+  const {dispatch} = space({
+    did, async fetchHandler(path, init) {
+      const url = new URL(path, 'http://127.0.0.1')
+      switch (url.pathname) {
+        case '/xrpc/com.atproto.space.getSpace': return Response.json({space: uri, policy: {$type: policy}})
+        case '/xrpc/com.atproto.space.listRecords': {
+          const rows = Array.from(records).reverse().map(([rkey, value]) => ({rkey, value, collection}))
+          const offset = Number(url.searchParams.get('cursor') ?? 0)
+          return Response.json({records: rows.slice(offset, offset + 1),
+            cursor: rows.length > offset + 1 ? String(offset + 1) : undefined})
+        }
+        case '/xrpc/com.atproto.space.createRecord': {
+          const body = JSON.parse(String(init?.body))
+          assert.equal(body.repo, did)
+          assert.equal(body.space, uri)
+          assert.equal(body.collection, collection)
+          if (records.has(body.rkey)) return Response.json({error: 'RecordAlreadyExists'}, {status: 400})
+          records.set(body.rkey, body.record)
+          return Response.json({cid: 'ack', uri: [uri, did, collection, body.rkey].join('/')})
+        }
+        default: throw new Error('Unexpected request')
+      }
+    },
+  })
+  const run = (cmd: string, args: object) => Effect.runPromise(dispatch(cmd, args))
+  const recall = await run('Review', {}) as {id: string, transcript: string}[]
+  assert.equal(recall.length, 1)
+  assert.equal(recall[0].transcript, answers[0].transcript)
+  const thread = {threadId: 'thread', pending: true}
+  assert.deepEqual((await run('Review', thread) as {id: string}[]).map(item => item.id), ['r2'])
+  await assert.rejects(run('MarkRead', {threadId: 'other', attemptId: 'r2'}), /Unknown reply/)
+  await run('MarkRead', {threadId: 'thread', attemptId: 'r2'})
+  await run('Resolve', {threadId: 'thread', cardId: 'q2', attemptId: 'r2'})
+  await run('Assess', {attemptId: 'r1', feedback: 'Discuss this.'})
+  assert.deepEqual(await run('Review', {pending: true}), [])
+  assert.deepEqual(await run('Review', thread), [])
+  const prompts = await run('Find', {threadId: 'thread'}) as {resolved: boolean}[]
+  assert.ok(prompts.every(item => item.resolved))
+  const add = () => run('Add', {prompt: 'One question'})
+  const [first, second] = await Promise.all([add(), add()])
+  assert.deepEqual(first, second)
+  assert.equal(records.size, 8)
+  save('walks', 's', {attempts: [...answers, {...answers[1], id: 'r3', cardId: 'missing'}]})
+  await assert.rejects(run('Review', {}), /Incomplete/)
+  await assert.rejects(add(), /Incomplete/)
+  assert.equal(records.size, 8)
+})
