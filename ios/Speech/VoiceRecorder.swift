@@ -20,21 +20,35 @@ final class VoiceRecorder: NSObject, AVAudioRecorderDelegate {
 
     private let session = AVAudioSession.sharedInstance()
     private var recorder: AVAudioRecorder?
-    private var starting = false
-    private var interruption: NSObjectProtocol?
+    private var observations: [NSObjectProtocol] = []
+    private var priorDuration: TimeInterval = 0
     var onInterruption: (() -> Void)?
+
+    /// Time in recorded media, excluding permission prompts, interruptions and review.
+    var elapsed: TimeInterval { priorDuration + (recorder?.currentTime ?? 0) }
+
+    /// Sample at the display's pace. The log scale keeps normal speech visible
+    /// without letting a noise floor of -55 dB or less animate the ripple.
+    var level: Double {
+        guard let recorder, recorder.isRecording else { return 0 }
+        recorder.updateMeters()
+        let power = Double(recorder.averagePower(forChannel: 0))
+        return min(1, max(0, (power + 55) / 45))
+    }
 
     isolated deinit {
         if recorder != nil { closeCapture() }
     }
 
-    /// The caller persists a fresh URL before capture. Never overwrite an earlier answer.
-    func start(url: URL) async throws {
-        guard !starting, recorder == nil else { throw Failure.busy }
-        starting = true
-        defer { starting = false }
+    /// Avoid leaving a phantom draft if the app quits at the permission prompt.
+    func requestAccess() async throws {
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
         try Task.checkCancellation()
+    }
+
+    /// The caller persists a fresh URL before capture. Never overwrite an earlier answer.
+    func start(url: URL, priorDuration: TimeInterval) throws {
+        guard recorder == nil else { throw Failure.busy }
         guard !FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileWriteFileExists) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
@@ -50,16 +64,18 @@ final class VoiceRecorder: NSObject, AVAudioRecorderDelegate {
                 AVLinearPCMIsFloatKey: false
             ])
             recorder = capture
+            capture.isMeteringEnabled = true
             capture.delegate = self
             observeInterruption(of: ObjectIdentifier(capture))
             guard capture.prepareToRecord(), capture.record() else { throw Failure.microphoneUnavailable }
+            self.priorDuration = priorDuration
         } catch {
-            closeCapture()
+            closeCapture(failedStart: true)
             throw error
         }
     }
 
-    func stop() throws {
+    func stop() {
         guard recorder != nil else { return }
         closeCapture()
     }
@@ -69,13 +85,18 @@ final class VoiceRecorder: NSObject, AVAudioRecorderDelegate {
         return try await HexSpeech.transcribe(url: url, onReady: onReady)
     }
 
-    private func closeCapture() {
-        if let interruption { NotificationCenter.default.removeObserver(interruption) }
-        interruption = nil
+    private func closeCapture(failedStart: Bool = false) {
+        for token in observations { NotificationCenter.default.removeObserver(token) }
+        observations.removeAll()
         if let capture = recorder {
             recorder = nil
             capture.delegate = nil
+            let time = capture.currentTime
             capture.stop()
+            if !failedStart {
+                // iOS may have reset currentTime before notifying us.
+                priorDuration += Recording.duration(capture.url) ?? time
+            }
             // AudioQueue can still deliver callbacks after stop, including failed starts.
             Task {
                 try? await Task.sleep(for: .seconds(5))
@@ -92,14 +113,26 @@ final class VoiceRecorder: NSObject, AVAudioRecorderDelegate {
         } else {
             name = AVAudioSession.interruptionNotification
         }
-        interruption = NotificationCenter.default.addObserver(
-            forName: name, object: session, queue: .main
-        ) { [weak self] note in
-            if #unavailable(iOS 27) {
-                guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                      AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+        observations = [name, AVAudioSession.mediaServicesWereLostNotification,
+                        AVAudioSession.routeChangeNotification].map { notification in
+            NotificationCenter.default.addObserver(
+                forName: notification, object: session, queue: nil
+            ) { [weak self] note in
+                if #unavailable(iOS 27), note.name == AVAudioSession.interruptionNotification {
+                    guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                          AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+                }
+                if note.name == AVAudioSession.routeChangeNotification {
+                    // Unplugging the active microphone should not silently
+                    // continue with a different input inside a pocket.
+                    guard let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                          AVAudioSession.RouteChangeReason(rawValue: reason) == .oldDeviceUnavailable,
+                          let old = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription,
+                          let oldInput = old.inputs.first,
+                          AVAudioSession.sharedInstance().currentRoute.inputs.first?.uid != oldInput.uid else { return }
+                }
+                self?.interrupted(id)
             }
-            self?.interrupted(id)
         }
     }
 
