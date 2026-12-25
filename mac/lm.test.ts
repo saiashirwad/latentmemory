@@ -166,3 +166,27 @@ test('simulator speech accepts only authenticated loopback audio', async t => {
   assert.equal((await fetch(url, {method: 'POST'})).status, 401)
   assert.equal((await fetch(url, {method: 'POST', headers: {authorization: 'Bearer private'}})).status, 415)
 })
+
+test('invites expire, cannot fetch a notebook or be replayed, and devices revoke independently', async t => {
+  const {store} = setup(t)
+  const server = syncServer(store, 'local').listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  const request = (key: string, pair = false) => fetch(url + (pair ? '/v1/pair' : '/v1/notebooks'), {
+    method: pair ? 'POST' : 'GET', headers: {authorization: 'Bearer ' + key},
+  })
+  const code = (when?: number) => new URL(store.pairing.invite(url, when).link).searchParams.get('code')!
+  assert.equal((await request(code(Date.now() - 300001), true)).status, 401)
+  const fresh = code()
+  assert.equal((await request(fresh)).status, 401)
+  const response = await request(fresh, true)
+  assert.equal(response.status, 200)
+  const {token} = await response.json() as {token: string}
+  assert.equal((await request(fresh, true)).status, 401)
+  assert.equal((await request(token)).status, 200)
+  const second = store.pairing.redeem(code())!
+  assert.equal(store.pairing.revoke(store.pairing.list().find(device => device.lastSeen)!.id as string), true)
+  assert.equal((await request(token)).status, 401)
+  assert.equal((await request(second)).status, 200)
+})

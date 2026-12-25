@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto'
+import {pairing} from './pairing.ts'
 import {DatabaseSync} from 'node:sqlite'
 
 import {Schema} from 'effect'
@@ -57,6 +58,7 @@ export function openStore(path: string) {
   const feedback = db.prepare('SELECT * FROM assessments WHERE attemptId = ? ORDER BY rowid')
 
   return {
+    pairing: pairing(db),
     close: () => db.close(),
     notebooks: () => db.prepare(`
       SELECT notebook AS name, count(*) AS count FROM cards GROUP BY notebook ORDER BY notebook

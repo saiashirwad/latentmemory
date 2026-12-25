@@ -1,13 +1,14 @@
+import {execFileSync} from 'node:child_process'
 import {mkdirSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {NodeRuntime} from '@effect/platform-node'
-import {Context, Effect, Layer} from 'effect'
+import {Context, Effect, Layer, Schedule, Schema} from 'effect'
 import {invoke, runMCP} from './agent.ts'
 import {launchAgent} from './launchd.ts'
 import {buildSpeechHost, simulatorSpeech} from './simulator.ts'
 import {openStore, type Store} from './store.ts'
-import {pairingToken, serve} from './sync.ts'
+import {pairingToken, serve, tailnetIP} from './sync.ts'
 
 process.umask(0o077)
 const home = resolve(process.env.LM_HOME || join(homedir(), 'Library/Application Support/LatentMemory'))
@@ -20,6 +21,57 @@ const database = Layer.effect(Database, Effect.acquireRelease(Effect.try(() => {
   mkdirSync(home, {recursive: true, mode: 0o700})
   return openStore(join(home, 'memory.sqlite'))
 }), db => Effect.sync(() => db.close())))
+
+// Probe with a disposable invitation. A different daemon on this port never
+// receives the pairing token, or any of the user's notebook contents.
+function check(store: Store, server: string) {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => store.pairing.invite(server)),
+    ({link}) => Effect.tryPromise(async () => {
+      const key = new URL(link).searchParams.get('code')
+      const result = await fetch(server + '/v1/pair', {
+        method: 'HEAD', headers: {authorization: 'Bearer ' + key}, redirect: 'error', signal: AbortSignal.timeout(2000),
+      })
+      return result.status === 204
+    }).pipe(Effect.orElseSucceed(() => false)),
+    ({id}) => Effect.sync(() => store.pairing.cancel(id)),
+  )
+}
+
+const diagnose = Effect.gen(function*() {
+  const db = yield* Database
+  const ip = yield* Effect.promise(tailnetIP)
+  const server = ip && `http://${ip}:${port}`
+  const loopback = yield* check(db, 'http://127.0.0.1:' + port)
+  const reachable = server ? yield* check(db, server) : false
+  return {
+    loopback, tailscale: ip ?? null, ready: reachable, pairedDevices: db.pairing.list().length,
+    next: !loopback ? 'Run lm setup to start the Mac service.' :
+      !ip ? 'Connect this Mac to Tailscale and check tailscale status.' :
+      !reachable ? 'Check the login service and run lm doctor again in ten seconds.' :
+      'Use lm pair to connect an iPhone on this tailnet.',
+  }
+})
+
+const pair = (options: Record<string, unknown>) => Effect.gen(function*() {
+  const db = yield* Database
+  const status = yield* diagnose
+  if (!status.ready) return yield* Effect.fail(new Error(status.next))
+  if (options.copy && options.terminal) return yield* Effect.fail(new Error('Choose --copy or --terminal.'))
+  const server = 'http://' + status.tailscale + ':' + port
+  const {link} = db.pairing.invite(server)
+  yield* Effect.try(() => {
+    if (options.copy) {
+      execFileSync('/usr/bin/pbcopy', {input: link})
+      console.log('Copied a single-use invitation. Paste it in Sync with Mac within five minutes.')
+    } else {
+      const terminal = options.terminal || (process.stdout.isTTY && !options.window && process.stdout.columns >= 60)
+      if (terminal) console.log('Scan with iPhone Camera, then confirm ' + server + ' in Latent Memory. Expires in five minutes.')
+      execFileSync('/usr/bin/swift', [join(import.meta.dirname, 'Pair.swift'), ...(terminal ? ['--terminal'] : [])],
+        {input: link, stdio: ['pipe', 'inherit', 'inherit']})
+    }
+  })
+})
 
 function install(speech: boolean, tailscale: boolean, install = true) {
   return Effect.tryPromise(async () => {
@@ -49,8 +101,13 @@ const program = Effect.gen(function*() {
     case 'Serve': return yield* serve(db, pairingToken(home), port, tailscale, speech ? simulatorSpeech : null)
     case 'Setup': {
       yield* install(speech, true)
-      return {mcpServers: {latentmemory: mcp}}
+      const status = yield* diagnose.pipe(Effect.repeat({until: s => s.ready || (s.loopback && !s.tailscale), times: 10, schedule: Schedule.spaced('250 millis')}))
+      return {...status, mcpServers: {latentmemory: mcp}}
     }
+    case 'Doctor': return yield* diagnose
+    case 'Pair': return yield* pair(args)
+    case 'Devices': return db.pairing.list()
+    case 'Revoke': return {revoked: db.pairing.revoke(Schema.decodeUnknownSync(Schema.String)(args.id))}
     case 'Install': return yield* install(speech, tailscale)
     case 'Uninstall': return yield* install(false, false, false)
     case 'McpConfig': return {mcpServers: {latentmemory: mcp}}

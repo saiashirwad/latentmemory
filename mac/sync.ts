@@ -52,9 +52,17 @@ export function syncServer(store: Store, token: string, speech: Speech = null) {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const header = req.headers.authorization ?? ''
+      const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header)?.[1]
+      if (req.method === 'HEAD' && url.pathname === '/v1/pair') {
+        return respond(key && store.pairing.valid(key) ? 204 : 401, {})
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/pair') {
+        const credential = key && store.pairing.redeem(key)
+        return credential ? respond(200, {token: credential}) : respond(401, {error: 'Invalid or expired invitation'})
+      }
       const auth = Buffer.from(header)
       const master = auth.length === secret.length && timingSafeEqual(auth, secret)
-      if (!master) {
+      if (!master && !(key && store.pairing.authorize(key))) {
         return respond(401, {error: 'Pairing token required'})
       }
       switch (`${req.method} ${url.pathname}`) {

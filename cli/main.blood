@@ -3,13 +3,28 @@ namespace lm
 /// The native front end owns the command vocabulary and help. The local
 /// service receives one typed request. Neither side interprets shell syntax.
 @derive(cli.Command, std.Json)
-@cli.Command(name: "lm", about: "Latent Memory • local notebooks and walking reviews", version: "0.2.0", after_help: "Start with lm setup. Use lm <command> --help for options.")
+@cli.Command(name: "lm", about: "Latent Memory • local notebooks and walking reviews", version: "0.2.0", after_help: "Start with lm setup, then lm pair. Use lm <command> --help for options.")
 pub enum Command {
     @cli.Command(help: "Install the Tailscale login service")
     Setup {
         @cli.Command(help: "Enable speech on this Mac for Simulator only")
         simulator_speech: bool,
     },
+    @cli.Command(help: "Check the library, Mac listener and Tailscale")
+    Doctor,
+    @cli.Command(help: "Show a five-minute QR code in Terminal or a Mac window")
+    Pair {
+        @cli.Command(help: "Copy a single-use link to the Mac clipboard", conflicts: "window")
+        copy: bool,
+        @cli.Command(help: "Open the QR window even from a terminal")
+        window: bool,
+        @cli.Command(help: "Render in the terminal even when piped", conflicts: "window")
+        terminal: bool,
+    },
+    @cli.Command(help: "List paired devices and last contact times")
+    Devices,
+    @cli.Command(help: "Disconnect one device by ID")
+    Revoke { id: str },
     @cli.Command(help: "Print local stdio configuration for an agent")
     McpConfig,
     @cli.Command(help: "Start the agent server on stdio")
