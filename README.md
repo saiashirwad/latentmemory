@@ -1,76 +1,55 @@
-# Latent Memory
+# Latent Memory · Spaces
 
 **Usually I prompt my coding agent. Here, it prompts me.**
 
-“Ask me about this on my next walk.”
+Tell an agent, “Keep building. Leave anything that needs my judgment for my walk.” It can leave a question with a quote and a short explanation of what depends on the answer. On the walk, talk for as long as you need. Edit an answer or change your mind. **End walk** releases the finished answers together.
 
-Your agent turns the idea you picked into a question. Take it outside, think out loud, and leave as much silence as you need. When you’re back, ask your agent, “What did I miss? What can I explain better than last week?”
+This branch is a working AT Protocol experiment. The phone and coding agent each sign in to the same account and talk directly to its personal data server (PDS). You can leave the Mac asleep. The [local-first version on main](https://github.com/saiashirwad/latentmemory/tree/main) uses a Mac, a folder you own and Tailscale. Both builds can live on one iPhone.
 
-Latent Memory is free. You can answer offline and sync your transcripts to a folder you own.
+[Read the reference for building another app](SPACES.md) · [See how a walk works](DESIGN.md) · [Explore file storage tests](tests/at-pds/BLOBS.md)
 
-[See how deferred questions return to the coding session that asked.](DESIGN.md)
+## Try it
 
-## Pair your iPhone
-
-On a Mac with Blood 0.0.19, Node 26, npm and Xcode, connect both devices to the same Tailscale network. Sign in to Xcode, enable Developer Mode on the iPhone and connect it to your Mac. From this checkout run
+Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CLI installs its pinned Node dependencies on first use. Sign in to Xcode, connect an unlocked iPhone with Developer Mode enabled, and run these commands in this checkout. Substitute your handle.
 
 ```sh
-./lm setup --git
-./lm iphone
+./lm-at login you.bsky.social
+./lm-at iphone
+./lm-at mcp-config
 ```
 
-**Scan the QR code** with iPhone Camera or tap the project name, then **Sync with Mac → Scan Mac QR code** in the app. Confirm the address, choose notebooks and tap **Sync now**. You can also pick a picture of the QR code or paste an invitation. Each code works once for five minutes. Once the app is installed, use `lm pair` for a new code. No cable is needed for sync.
+1. Approve the requested account in your browser. Login opens or creates its personal Latent Memory Space. Use a test account until you understand the privacy model.
+2. Open **LM Space**, the mint icon. Sign in with the same handle. Close the sheet to try the phone-only Rust demo. You can reopen it through the question menu → **Personal Space**.
+3. Register the **latentmemory-at** entry printed by the third command in your agent host. Use the server associated with the library you intend to use. [Agent setup and CLI examples](mac/README.md).
+4. Ask the agent to leave one question. Open the app, or tap **Sync now**. Record or type, save, then end the walk. Ask the original agent to read its replies.
 
-**Prefer an agent to handle it?** Ask it to follow the [Mac setup guide](mac/README.md), set up a local Git library and register the MCP server. It can open the code directly on your Mac. If your library is empty, choose a question with the agent and tap **Refresh list** on the phone.
+Your account host can read the synced text. A personal Space keeps it off the public feed. Neither build automatically imports the other's library. Audio, unfinished answers and demo data stay on the iPhone. Offline text and cached history stay on the device across sign-out. Reconnecting the same account makes them available again.
 
-**Your data** lives in `~/LatentMemory` as plain JSON. Use `lm snapshot` for a local Git commit. There’s no remote by default. The service keeps credentials and SQLite outside the library. [Restore instructions](mac/README.md#commands-and-data) cover moving to a new Mac.
+## Status and exit
 
-## Take a walk
+- `./lm-at status` verifies the personal policy and account. After an intentional deletion, `./lm-at setup` explicitly recreates an empty Space. Routine sync never does.
+- `./lm-at export` prints a JSON snapshot of the app collection. It includes private text. For a new file in a trusted directory, use `(umask 077 && set -C && ./lm-at export > walks.json)`. Keep it out of public repositories.
+- `./lm-at logout` signs out the agent client. Sign out of the iPhone separately. Other authorized clients retain their own grants. Signing out leaves remote data intact.
 
-Three sample Rust questions are available immediately. They are separate from your notebooks. Demo answers are only visible on the phone.
+## Verify without a real account
 
-1. On a physical iPhone, open the notebook menu and choose **Prepare offline speech** while online. This checks for and, if necessary, downloads Apple’s language assets. Try a recording before going offline.
-2. Tap the microphone and talk. The rings respond to your voice. Silence keeps the clock running. After an interruption choose **Resume** or **Review**.
-3. Stop to edit the transcript. The microphone with a plus adds a thought. The checkmark saves text locally and removes audio. To revise an earlier answer, open **Review walk** and tap the answer.
-4. If transcription fails, choose **Keep for later**. Find the clip under the project menu in **Answer history** after ending the walk. You can also type and remove the audio.
-5. **End walk** releases the whole walk. While the app is open it retries if the Mac is offline. Use **Sync now** to refresh the notebooks and read receipts. No transcript is sent for a walk still in progress.
-
-To add a question from another conversation, tap the project name and choose a question. Demo answers stay in separate walks. For a one-off coding decision, **Where we left off** shows what you said and what the agent needs to know. A recall card never displays its evaluation notes.
-
-## Work with an agent
-
-`lm mcp-config` prints the local stdio configuration. The [same nine operations](mac/README.md#agent-tools) are available through the CLI even when the sync service is stopped. Try asking an agent one of these questions.
-
-- “Keep building the recorder. Leave anything that needs my judgment for my walk.”
-- “Read the replies for this conversation. Which decisions are still open?”
-- “Is there already a question about Rust Pin? If not, propose one that tests the reason for the guarantee.”
-- “Save the second wording. Include our self-referential example in the context.”
-- “Review my latest walk. Compare each answer with my previous explanations. Quote the evidence, flag possible transcription errors and save your feedback.”
-
-Only the agent sees evaluation context during review. Assessments append to attempts and never replace a transcript. Nothing automatically sends a session to an LLM. The agent you ask to review it may receive the text through its model provider.
-
-## Boundaries
-
-- **Blood** selects up to ten questions, alternating unseen and least recently attempted prompts. It determines which actions are available during capture. The Xcode build compiles a native static library and uses Blood’s generated C header for Swift.
-- **SwiftUI** hosts the iPhone interface. [Hex’s MIT-licensed iOS code](https://github.com/anomalyco/hex/tree/dc93eb5d5ed7316f13b5bd486a74bc6b70589949/ios) was adapted for microphone capture, local Apple Speech analysis and segment joining. The separate Hex app and keyboard aren’t needed. This build omits Parakeet.
-- **SQLite on the phone** stores downloaded cards, the current draft, deferred recordings and attempts. Each answer has a stable ID. Saving stages the answer and advances the draft in one transaction. The outbox clears a released walk only after the Mac acknowledges every ID.
-- **Node and SQLite on the Mac** accept identical retries and reject rewrites. `~/Library/Application Support/LatentMemory` contains the database, token and service log. To remove the login service without deleting data, run `lm uninstall`.
-
-## Build and verify
-
-The checked-in Xcode project targets arm64 iPhones running iOS 26+. Only regenerating the project from `project.yml` requires XcodeGen. For Simulator on Apple silicon with macOS 26+, run `./lm setup --simulator-speech` and `scripts/run-simulator.sh <simulator-UDID>`. [Hex documents a Simulator limitation](https://github.com/anomalyco/hex/blob/dc93eb5d5ed7316f13b5bd486a74bc6b70589949/ios/docs/verification.md). The simulator build can send audio over authenticated loopback to a temporary file on this Mac. The Tailscale listener disables that endpoint. Physical iPhone builds contain no audio upload path.
-
-
+Install the dependencies in both directories. The reference PDS runs on loopback with disposable identities, synthetic questions and a private test consent endpoint. The live discovery check below is optional. It resolves the public handle bsky.app without authorizing an account.
 
 ```sh
-(cd core && blood check && blood lint && blood test)
-(cd cli && blood check && blood lint && blood test)
-(cd mac && npm ci --ignore-scripts && npm run check && npm test)
-ios/Storage/Tests/run.sh
-ios/Speech/smoke.sh
+npm ci --prefix mac --ignore-scripts
+npm ci --prefix tests/at-pds
+npm run check --prefix mac
+npm run check --prefix tests/at-pds
+npm test --prefix tests/at-pds
+npm test --prefix mac
 xcrun simctl list devices available
-xcrun simctl bootstatus <simulator-UDID> -b
-node tests/simulator.mjs <simulator-UDID>
+LM_AT_DISCOVERY=1 node tests/simulator.mjs <simulator-UDID>
 ```
 
-The speech smoke test uses the macOS Samantha voice, including a 62-second pause. The simulator suite uses a separate synthesized file, the Mac speech host, isolated test storage, an ephemeral database, real Keychain and a temporary sync server. It decodes the terminal QR image and connects to the Mac’s Tailscale address when available, with a loopback fallback. Running the speech test on a physical iPhone exercises Apple Speech directly. Test the microphone, screen lock, audio route and tailnet on a real phone.
+The simulator suite uses Apple speech on the same Mac because simulator speech formats differ. It runs an isolated speech helper. The iPhone uses its own speech model. For an interactive test, `scripts/run-simulator.sh <simulator-UDID>` also supports the existing local version's simulator speech helper if installed. The helper never receives AT tokens.
+
+## Experimental limits
+
+Both clients use the [localhost OAuth exception](https://atproto.com/specs/oauth) intended for development. Providers may decline it. Use hosted client metadata and a registered callback before distribution. The app NSIDs are provisional. Use a domain you control before publishing Lexicons.
+
+The current client reads the full collection on sync. The agent rebuilds a temporary in-memory view per call. Start with a small library. The phone caps the encoded walk at 960 KiB to fit the test server's write limit. File uploads and destructive operations are restricted to [disposable examples](SPACES.md). There is no unattended production service to deploy.
