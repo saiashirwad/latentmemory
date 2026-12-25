@@ -23,8 +23,22 @@ function setup(t: TestContext) {
   const cli = (args: string[], input?: string) => execFileSync(join(import.meta.dirname, '../lm'), args, {
     env: {...process.env, LM_HOME: home}, input, encoding: 'utf8',
   })
-  return {home, store, cli}
+  function mcp(...requests: object[]) {
+    const messages = [
+      {method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name:'test',version:'1'}}},
+      {method: 'notifications/initialized', id: undefined}, ...requests,
+    ]
+    const input = messages.map((m, id) => JSON.stringify({jsonrpc: '2.0', id, ...m})).join('\n') + '\n'
+    const [init, ...responses] = cli(['mcp'], input).trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(init.result.protocolVersion, '2025-06-18')
+    assert.match(init.result.instructions, /approval/)
+    assert.equal(responses.length, requests.length)
+    return responses.sort((a, b) => a.id - b.id).map(r => r.result)
+  }
+  return {home, store, cli, mcp}
 }
+
+const call = (name: string, args?: object) => ({method: 'tools/call', params: {name, arguments: args}})
 
 const answer = {
   id: 'one', sessionId: 'walk', createdAt: '2026-10-31T02:30:45Z',
@@ -99,24 +113,14 @@ test('late sync, cross-session history, feedback and duplicate prompts', t => {
 })
 
 test('stdio MCP handshake and capture-to-feedback workflow against the same SQLite store', t => {
-  const {store, cli} = setup(t)
-  const call = (name: string, args?: object) => ({method: 'tools/call', params: {name, arguments: args}})
-  function mcp(...requests: object[]) {
-    const messages = [
-      {method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name:'test',version:'1'}}},
-      {method: 'notifications/initialized', id: undefined}, ...requests,
-    ]
-    const input = messages.map((m, id) => JSON.stringify({jsonrpc: '2.0', id, ...m})).join('\n') + '\n'
-    const [init, ...responses] = cli(['mcp'], input).trim().split('\n').map(line => JSON.parse(line))
-    assert.equal(init.result.protocolVersion, '2025-06-18')
-    assert.match(init.result.instructions, /approval/)
-    assert.equal(responses.length, requests.length)
-    return responses.sort((a, b) => a.id - b.id).map(r => r.result)
-  }
+  const {store, mcp} = setup(t)
   const [list, created, invalid] = mcp(
     {method: 'tools/list'}, call('add_card', {prompt: 'What is Pin?'}), call('add_card', {prompt: 42}),
   )
-  assert.equal(list.tools.length, 6)
+  assert.deepEqual(list.tools.map((tool: {name: string}) => tool.name).sort(), [
+    'add_card', 'ask_on_walk', 'assess_attempt', 'find_cards', 'list_notebooks', 'list_sessions',
+    'mark_reply_read', 'resolve_question', 'review_attempts',
+  ])
   assert.equal(invalid.isError, true)
   const card = JSON.parse(created.content[0].text)
   store.accept({...answer, cardId: card.id})
@@ -352,4 +356,34 @@ test('Git restore retains the prompt, transcript, receipt and related question w
   assert.deepEqual(restored.cardsForSync(q.notebook), store.cardsForSync(q.notebook))
   assert.equal(restored.ask(deferred).id, q.id)
   assert.doesNotThrow(() => restored.library.snapshot())
+})
+
+test('CLI and MCP share the same one-off workflow with explicit acknowledgement', t => {
+  const {store, cli, mcp} = setup(t)
+  const {threadId, quote, reason, prompt, notebook} = deferred
+  const scope = ['--thread-id', threadId]
+  const [created, invalid] = mcp(call('ask_on_walk', deferred), call('ask_on_walk', {prompt}))
+  assert.equal(invalid.isError, true)
+  const q = JSON.parse(cli(['ask', ...scope, '--prompt', prompt, '--notebook', notebook, '--quote', quote, '--reason', reason]))
+  assert.equal(created.structuredContent.id, q.id)
+  const followUp = store.ask({...deferred, prompt: 'Am I allowed to act on an idea?'})
+  store.accept({...answer, cardId: q.id})
+  const [found, sessions, review, empty] = mcp(
+    call('find_cards', {threadId}), call('list_sessions', {threadId}),
+    call('review_attempts', {threadId, pending: true}), call('review_attempts', {pending: true}),
+  )
+  assert.equal(found.structuredContent.items.length, 2)
+  assert.equal(sessions.structuredContent.items[0].pending, 1)
+  assert.deepEqual(review.structuredContent.items, JSON.parse(cli(['review', ...scope, '--pending'])))
+  assert.equal(review.structuredContent.items[0].transcript, answer.transcript)
+  assert.deepEqual(empty.structuredContent.items, [])
+  const attemptId = answer.id
+  const [read, resolved] = mcp(
+    call('mark_reply_read', {threadId, attemptId}),
+    call('resolve_question', {threadId, attemptId, cardId: followUp.id}),
+  )
+  assert.deepEqual(read.structuredContent, JSON.parse(cli(['mark-read', ...scope, '--attempt-id', attemptId])))
+  assert.deepEqual(resolved.structuredContent, JSON.parse(cli(['resolve', ...scope, '--attempt-id', attemptId, '--card-id', followUp.id])))
+  assert.equal(JSON.parse(cli(['sessions', ...scope]))[0].pending, 0)
+  assert.equal(JSON.parse(cli(['find', ...scope, '--query', 'idea']))[0].coveredBy, attemptId)
 })

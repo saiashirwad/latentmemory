@@ -3,7 +3,7 @@ namespace lm
 /// The native front end owns the command vocabulary and help. The local
 /// service receives one typed request. Neither side interprets shell syntax.
 @derive(cli.Command, std.Json)
-@cli.Command(name: "lm", about: "Latent Memory • local notebooks and walking reviews", version: "0.2.0", after_help: "Start with lm setup --git, then lm pair. Use lm <command> --help for options.")
+@cli.Command(name: "lm", about: "Latent Memory • local notebooks and walking reviews", version: "0.3.0", after_help: "Start with lm setup --git, then lm pair. Use lm <command> --help for options.")
 pub enum Command {
     @cli.Command(help: "Prepare a private library and Tailscale login service")
     Setup {
@@ -41,15 +41,51 @@ pub enum Command {
     Mcp,
     @cli.Command(help: "List notebooks and card counts")
     Notebooks,
-    @cli.Command(help: "Search prompts, context and notebook names")
-    Find { query: Option<str>, notebook: Option<str>, limit: Option<u64>, offset: Option<u64> },
-    @cli.Command(help: "Save one approved question")
-    Add { prompt: str, notebook: Option<str>, context: Option<str> },
+    @cli.Command(help: "Search recall cards, or one thread’s questions with --thread-id")
+    Find {
+        query: Option<str>,
+        notebook: Option<str>,
+        thread_id: Option<str>,
+        limit: Option<u64>,
+        offset: Option<u64>,
+    },
+    @cli.Command(help: "Save one approved recall question")
+    Add {
+        prompt: str,
+        notebook: Option<str>,
+        @cli.Command(help: "Private evaluation notes kept on the Mac")
+        context: Option<str>,
+    },
+    @cli.Command(help: "Leave one question for the user’s next walk")
+    Ask {
+        @cli.Command(help: "Stable identifier of the conversation that will pick up the answer")
+        thread_id: str,
+        prompt: str,
+        @cli.Command(help: "Short, verbatim excerpt the user can see on their phone")
+        quote: str,
+        @cli.Command(help: "What depends on the answer")
+        reason: str,
+        @cli.Command(help: "Optional reminder under the question")
+        brief: Option<str>,
+        notebook: Option<str>,
+    },
     @cli.Command(help: "List walks, most recent first")
-    Sessions { limit: Option<u64>, offset: Option<u64> },
-    @cli.Command(help: "Read a walk, a card’s history or pending answers")
-    Review { session_id: Option<str>, card_id: Option<str>, pending: bool, limit: Option<u64>, offset: Option<u64> },
-    @cli.Command(help: "Append feedback to one answer")
+    Sessions { thread_id: Option<str>, limit: Option<u64>, offset: Option<u64> },
+    @cli.Command(help: "Read recall answers, or one thread’s replies with --thread-id")
+    Review {
+        thread_id: Option<str>,
+        session_id: Option<str>,
+        card_id: Option<str>,
+        @cli.Command(help: "Only unassessed recall answers or unread thread replies")
+        pending: bool,
+        limit: Option<u64>,
+        offset: Option<u64>,
+    },
+    @cli.Command(help: "Acknowledge one reply after reading it")
+    MarkRead { thread_id: str, attempt_id: str },
+    @cli.Command(help: "Close a second question covered by this reply after user confirmation")
+    Resolve { thread_id: str, card_id: str, attempt_id: str },
+    @cli.Command(help: "Append feedback to a recall answer")
     Assess { attempt_id: str, feedback: str },
     @cli.Command(help: "Run the service in foreground")
     Serve { tailscale: bool, simulator_speech: bool },
@@ -64,25 +100,29 @@ priv fn request(args: Vec<str>) -> str fails { cli.Usage } {
     std.json.encode(command)
 }
 
+priv fn forward(move payload: str) -> u8 needs { std.sys.Env, std.sys.Process } fails { std.NotFound, std.sys.IoError } {
+    let argv: Vec<std.bytes.Bytes> = Vec.new()
+    for word in ["node", std.os.env("LM_SERVICE")?, payload] {
+        let arg = std.bytes.Bytes.new()
+        arg.push_str(word)
+        argv.push(move arg)
+    }
+    let result = std.sys.run_raw_inherit(std.sys.RawCommand.new(move argv), std.sys.SpawnOptions {
+        stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: false,
+    })?
+    match result {
+        .Code { code } => code,
+        _ => 1u8,
+    }
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             let args = std.os.args()
             if args.len() == 0 { args.push("--help") }
             let payload = request(args)?
-            let argv: Vec<std.bytes.Bytes> = Vec.new()
-            for word in ["node", std.os.env("LM_SERVICE")?, payload] {
-                let arg = std.bytes.Bytes.new()
-                arg.push_str(word)
-                argv.push(move arg)
-            }
-            let result = std.sys.run_raw_inherit(std.sys.RawCommand.new(move argv), std.sys.SpawnOptions {
-                stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: false,
-            })?
-            match result {
-                .Code { code } => code,
-                _ => 1u8,
-            }
+            forward(move payload)?
         } catch {
             cli.Usage { message, usage, code, .. } => {
                 std.sys.Stdio.eprintln(message)
@@ -103,6 +143,26 @@ test "review accepts a card history and pending filter" {
 
 test "capture requires a prompt" {
     let rejected = try { let _ = request(["add", "--context", "why"])?; false } catch {
+        cli.Usage { code, .. } => code != 0,
+    }
+    assert rejected
+}
+
+test "deferred questions keep the source thread separate from the walk" {
+    let cmd = request([
+        "ask", "--thread-id", "source", "--prompt", "When?",
+        "--quote", "Later", "--reason", "Timing",
+    ])?
+    let parsed = std.json.decode<Command>(cmd)?
+    assert parsed is .Ask { thread_id: "source", quote: "Later", .. }
+
+    let lookup = request(["review", "--thread-id", "source", "--session-id", "walk", "--pending"])?
+    let review = std.json.decode<Command>(lookup)?
+    assert review is .Review { thread_id: .Some("source"), session_id: .Some("walk"), pending: true, .. }
+}
+
+test "a read receipt requires both identifiers" {
+    let rejected = try { let _ = request(["mark-read", "--attempt-id", "answer"])?; false } catch {
         cli.Usage { code, .. } => code != 0,
     }
     assert rejected
