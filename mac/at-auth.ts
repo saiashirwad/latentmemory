@@ -10,9 +10,12 @@ import {isValidDid, isValidHandle} from '@atproto/syntax'
 import lockfile from 'proper-lockfile'
 import {InputError} from './records.ts'
 
-export type Account = Pick<OAuthSession, 'did' | 'fetchHandler'>
+import {spaceScope, type Account} from './personal-space.ts'
+
+export type {Account}
+export const library = {spaceType: 'app.latentmemory.library', skey: 'personal', collection: 'app.latentmemory.entry'}
 export const authHome = resolve(process.env.LM_AT_HOME || join(homedir(), 'Library/Application Support/LatentMemoryAT'))
-const scope = 'atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&action=create&manage=create'
+const scope = spaceScope(library, ['read_self', 'create'], true)
 const port = 48137
 const callback = 'http://127.0.0.1:' + port + '/callback'
 const clientId = 'http://localhost?' + new URLSearchParams({scope, redirect_uri: callback})

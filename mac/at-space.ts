@@ -1,29 +1,19 @@
 import {createHash} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
-import {SpaceRef} from '@atproto/syntax'
+import {personalSpace, SpaceError, type SpaceRecord} from './personal-space.ts'
 import {Effect, Schema} from 'effect'
 import {invoke} from './agent.ts'
-import type {Account} from './at-auth.ts'
+import {library, type Account} from './at-auth.ts'
 import {Attempt, InputError, Text, tables, type Row} from './records.ts'
 import {buildStore} from './store.ts'
 
-const spaceType = 'app.latentmemory.library'
-const skey = 'personal'
-const policy = {$type: 'com.atproto.personalspace.policy'}
-const collection = 'app.latentmemory.entry'
-
+const {collection} = library
 const kinds = ['cards', 'questions', 'walks', 'assessments', 'receipts', 'resolutions'] as const
 type Kind = typeof kinds[number]
 const Walk = Schema.Struct({id: Text, attempts: Schema.NonEmptyArray(Attempt)})
-const Page = Schema.Struct({
-  records: Schema.Array(Schema.Struct({collection: Schema.Literal(collection), rkey: Text, value: Schema.Record(Schema.String, Schema.Unknown)})),
-  cursor: Schema.optionalKey(Text),
-})
-type RecordView = typeof Page.Type['records'][number]
-const readPage = Schema.decodeUnknownSync(Page)
 const readKind = Schema.decodeUnknownSync(Schema.Literals(kinds))
 
-function decodeEntry({rkey, value}: RecordView) {
+function decodeEntry({rkey, value}: SpaceRecord) {
   const {$type, kind: raw, ...data} = value
   const kind = readKind(raw)
   if ($type !== collection || rkey !== kind + '-' + data.id) throw new InputError('Unexpected Space record.')
@@ -38,20 +28,13 @@ function decodeEntry({rkey, value}: RecordView) {
 }
 
 function failure(error: unknown) {
+  if (error instanceof SpaceError) {
+    return new InputError(error.code === 'SpaceNotFound' ? 'No personal Space. Run lm-at setup to create one.' : error.message)
+  }
   return error instanceof InputError ? error : new InputError('Could not read the personal Space. Check connectivity and sign-in.')
 }
 
-class XrpcError extends InputError {
-  readonly code: string
-  constructor(status: number, code: string) {
-    super(code === 'SpaceNotFound' ? 'No personal Space. Run lm-at setup to create one.' :
-      'Personal Space request failed (HTTP ' + status + '). Check Spaces support and account permissions.', status)
-    this.code = code
-  }
-}
-
-// An OAuthSession signs with the DPoP key from its creation. Keep the
-// agent bound to one DID, but pick up a new login's key on every tool call.
+// A long-running MCP instance remains bound to the account at startup.
 export function spaceAgent(restore: () => Promise<Account>) {
   return (command: string, args: unknown) => Effect.tryPromise({try: restore, catch: failure}).pipe(
     Effect.flatMap(account => space(account).dispatch(command, args)),
@@ -59,92 +42,36 @@ export function spaceAgent(restore: () => Promise<Account>) {
 }
 
 export function space(account: Account) {
-  const repo = account.did
-  const ref = new SpaceRef(repo, spaceType, skey)
-  const space = ref.toString()
-  async function call(method: 'getSpace' | 'createSpace' | 'listRecords' | 'createRecord', data: Record<string, unknown>) {
-    const write = method.startsWith('create')
-    const query = write ? '' : '?' + new URLSearchParams(data as Record<string, string>)
-    const response = await account.fetchHandler(('/xrpc/com.atproto.space.' + method + query) as `/${string}`, {
-      signal: AbortSignal.timeout(20_000), redirect: 'error',
-      ...(write && {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(data)}),
-    })
-    const result = await response.json()
-    if (!response.ok) throw new XrpcError(response.status, result?.error)
-    return result
-  }
+  const app = personalSpace(account, library)
 
-  async function verify(create: boolean) {
-    let result
-    try { result = await call('getSpace', {space}) }
-    catch (error) {
-      if (!create || !(error instanceof XrpcError && error.code === 'SpaceNotFound')) throw error
-      try { await call('createSpace', {spaceType, skey, policy}) }
-      catch (race) {
-        if (!(race instanceof XrpcError && race.code === 'SpaceAlreadyExists')) throw race
-      }
-      result = await call('getSpace', {space})
-    }
-    if (result?.space !== space || result?.policy?.$type !== policy.$type) {
-      throw new InputError('Expected your own personal Space. Refusing to access a different or shared library.')
-    }
-    return {space}
-  }
-
-  async function list() {
-    await verify(false)
-    const rows: RecordView[] = []
-    const seen = new Set<string>()
-    let cursor: string | undefined
-    do {
-      const args = {space, repo, collection, limit: '100', ...(cursor && {cursor})}
-      const page = readPage(await call('listRecords', args).catch(error => {
-        if (!cursor && error instanceof XrpcError && error.code === 'RepoNotFound') return {records: []}
-        throw error
-      }))
-      rows.push(...page.records)
-      cursor = page.cursor
-      if (cursor && seen.has(cursor)) throw new InputError('The Space repeated a page. Please retry.')
-      if (cursor) seen.add(cursor)
-    } while (cursor)
-    return rows
-  }
-
-  async function publish({kind, row}: Change) {
-    await verify(false)
-    const rkey = kind + '-' + row.id
-    try {
-      const record = {$type: collection, kind, ...row}
-      const result = await call('createRecord', {space, repo, collection, rkey, record, validate: false})
-      if (!result?.cid || result.uri !== ref.recordUri(repo, collection, rkey).toString()) {
-        throw new InputError('Unconfirmed Space write. Retry the same command.')
-      }
-      return true
-    } catch (error) {
-      if (error instanceof XrpcError && error.code === 'RecordAlreadyExists') return false
-      throw error
-    }
+  function publish({kind, row}: Change) {
+    return app.create(kind + '-' + row.id, {kind, ...row}).pipe(
+      Effect.matchEffect({
+        onSuccess: () => Effect.succeed(true),
+        onFailure: error => error.code === 'RecordAlreadyExists' ? Effect.succeed(false) : Effect.fail(failure(error)),
+      }),
+    )
   }
 
   const dispatch = (command: string, args: unknown) => Effect.gen(function*() {
     // Race-safe retries re-read the winner, then repeat the same validation
     // against it. A conflicting question or assessment never overwrites data.
     for (let pass = 0; pass < 2; pass++) {
-      const records = yield* Effect.tryPromise({try: list, catch: failure})
+      const records = yield* app.list().pipe(Effect.mapError(failure))
       const {value, change} = yield* project(records, command, args)
-      if (!change || (yield* Effect.tryPromise({try: () => publish(change), catch: failure}))) return value
+      if (!change || (yield* publish(change))) return value
     }
     return yield* Effect.fail(new InputError('Conflicting record in the Space.'))
   })
 
-  return {dispatch, open: (create: boolean) => Effect.tryPromise({try: () => verify(create), catch: failure})}
+  return {dispatch, open: (create: boolean) => app.open(create).pipe(Effect.mapError(failure))}
 }
 
 type Change = {kind: Exclude<Kind, 'walks'>, row: Row}
 
 // Rebuild the query layer in memory for each call. A Space is authoritative
 // across both CLI processes and long-lived MCP sessions. Only OAuth persists.
-function project(rows: RecordView[], command: string, args: unknown) {
+function project(rows: SpaceRecord[], command: string, args: unknown) {
   return Effect.acquireUseRelease(
     Effect.try({try: () => new DatabaseSync(':memory:'), catch: failure}),
     db => Effect.gen(function*() {
