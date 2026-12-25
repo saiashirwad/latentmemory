@@ -1,0 +1,143 @@
+import {execFile} from 'node:child_process'
+import {randomUUID} from 'node:crypto'
+import {once} from 'node:events'
+import {existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {homedir} from 'node:os'
+import {join, resolve} from 'node:path'
+import {NodeOAuthClient, type NodeSavedSession, type NodeSavedState, type OAuthSession} from '@atproto/oauth-client-node'
+import {isValidDid, isValidHandle} from '@atproto/syntax'
+import lockfile from 'proper-lockfile'
+import {InputError} from './records.ts'
+
+export type Account = Pick<OAuthSession, 'did' | 'fetchHandler'>
+export const authHome = resolve(process.env.LM_AT_HOME || join(homedir(), 'Library/Application Support/LatentMemoryAT'))
+const scope = 'atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&action=create&manage=create'
+const port = 48137
+const callback = 'http://127.0.0.1:' + port + '/callback'
+const clientId = 'http://localhost?' + new URLSearchParams({scope, redirect_uri: callback})
+
+function privatePath(path: string, directory: boolean) {
+  const stat = lstatSync(path)
+  if (!(directory ? stat.isDirectory() : stat.isFile()) || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
+    throw new InputError('AT login needs a private directory (700) and private credentials (600).')
+  }
+}
+
+// Only the local test PDS uses password sessions. Never send test credentials
+// beyond a literal loopback origin, including through a redirect.
+export async function fixtureAccount(path: string): Promise<Account> {
+  privatePath(path, false)
+  const {service, identifier, password, did} = JSON.parse(readFileSync(path, 'utf8'))
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(service) || identifier !== 'walker.test' || !isValidDid(did)) {
+    throw new InputError('Expected a disposable account from tests/at-pds/serve.ts.')
+  }
+  const reply = await fetch(service + '/xrpc/com.atproto.server.createSession', {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({identifier, password}),
+    redirect: 'error', signal: AbortSignal.timeout(10_000),
+  })
+  if (!reply.ok) throw new InputError('Test account login failed.')
+  const session = await reply.json()
+  if (session.did !== did || !session.accessJwt) throw new InputError('Unexpected test identity.')
+  return {
+    did: session.did,
+    fetchHandler: (path, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set('authorization', 'Bearer ' + session.accessJwt)
+      return fetch(service + path, {...init, headers, redirect: 'error'})
+    },
+  }
+}
+
+export function oauth(home = authHome) {
+  mkdirSync(home, {mode: 0o700, recursive: true})
+  privatePath(home, true)
+  const file = join(home, 'session.json')
+  const read = (): NodeSavedSession | undefined => {
+    if (!existsSync(file)) return
+    privatePath(file, false)
+    return JSON.parse(readFileSync(file, 'utf8'))
+  }
+  const active = () => read()?.tokenSet.sub
+  const remove = () => rmSync(file, {force: true})
+  const states = new Map<string, NodeSavedState>()
+  const client = new NodeOAuthClient({
+    clientMetadata: {
+      client_id: clientId, redirect_uris: [callback], scope, token_endpoint_auth_method: 'none',
+      response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], dpop_bound_access_tokens: true,
+    },
+    stateStore: {
+      get: key => states.get(key),
+      set(key, value) { states.set(key, value) },
+      del(key) { states.delete(key) },
+    },
+    sessionStore: {
+      get(did) {
+        const session = read()
+        if (session?.tokenSet.sub === did) return session
+      },
+      set(did, session) {
+        const current = active()
+        if (current && current !== did) throw new InputError('Run lm-at logout before changing accounts.')
+        const temp = file + '.' + randomUUID()
+        try {
+          writeFileSync(temp, JSON.stringify(session), {mode: 0o600, flag: 'wx', flush: true})
+          renameSync(temp, file)
+        } finally { rmSync(temp, {force: true}) }
+      },
+      del(did) { if (active() === did) remove() },
+    },
+    // A CLI and a long-running MCP process must not rotate a refresh token twice.
+    async requestLock(_, run) {
+      const release = await lockfile.lock(home, {retries: {retries: 30, minTimeout: 50, maxTimeout: 500}})
+      try { return await run() } finally { await release() }
+    },
+  })
+  return {
+    active,
+    async restore() {
+      const did = active()
+      if (!did) throw new InputError('Sign in first with lm-at login <handle>.')
+      return client.restore(did)
+    },
+    async logout() {
+      const did = active()
+      if (!did) return
+      try { await (await client.restore(did, false)).signOut() }
+      finally { if (active() === did) remove() }
+    },
+    async login(handle: string) {
+      if (!isValidHandle(handle)) throw new InputError('Use an AT handle, for example alice.bsky.social.')
+      if (active()) throw new InputError('Run lm-at logout before signing in again.')
+      const result = Promise.withResolvers<OAuthSession>()
+      let accepting = true
+      await using server = createServer(async (req, res) => {
+        const url = new URL(req.url ?? '/', callback)
+        if (!accepting || req.method !== 'GET' || req.headers.host !== '127.0.0.1:' + port ||
+            url.origin + url.pathname !== callback || !states.has(url.searchParams.get('state') ?? '')) {
+          res.writeHead(404).end()
+          return
+        }
+        accepting = false
+        res.setHeader('Cache-Control', 'no-store')
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        res.setHeader('Referrer-Policy', 'no-referrer')
+        try {
+          const {session} = await client.callback(url.searchParams)
+          res.end('Connected to Latent Memory. You can close this tab.')
+          result.resolve(session)
+        } catch {
+          res.writeHead(400).end('Sign-in failed. Try again from the terminal.')
+          result.reject(new InputError('AT sign-in failed.'))
+        }
+      }).listen(port, '127.0.0.1')
+      await once(server, 'listening')
+      const url = await client.authorize(handle, {scope, signal: AbortSignal.timeout(30_000)})
+      console.error('Approve Latent Memory in your browser.\n' + url)
+      if (process.platform === 'darwin') execFile('open', [url.href], () => {})
+      const timeout = setTimeout(() => result.reject(new InputError('Sign-in timed out.')), 180_000)
+      try { return await result.promise } finally { clearTimeout(timeout) }
+    },
+    [Symbol.asyncDispose]: () => client[Symbol.asyncDispose](),
+  }
+}

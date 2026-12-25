@@ -10,11 +10,15 @@
     "test": "node --test *.test.ts"
   },
   "dependencies": {
+    "@atproto/oauth-client-node": "^0.7.0",
+    "@atproto/syntax": "^0.8.0",
     "@effect/platform-node": "4.2.2",
-    "effect": "4.2.2"
+    "effect": "4.2.2",
+    "proper-lockfile": "^4.1.2"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/proper-lockfile": "^4.1.4",
     "typescript": "7.1.2"
   }
 }
