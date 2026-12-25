@@ -160,7 +160,7 @@ extension DeviceTests {
     }
 
     @MainActor
-    func testRecordingLayoutAndQueuedResolution() throws {
+    func testRecordingLayoutAndQueuedResolution() async throws {
         let prompt = "What should I do with a “maybe”?"
         let question = Card(id: "first", notebook: "Recorder", prompt: prompt, createdAt: "", threadId: "design")
         var later = Card(id: "other", notebook: "Recorder", prompt: "When?", createdAt: "", threadId: "design")
@@ -171,11 +171,20 @@ extension DeviceTests {
         walk.started = .now
         XCTAssertTrue(walk.controls.stop)
         XCTAssertFalse(walk.controls.skip)
-        let view = ReviewView(walk: walk, store: store)
-            .font(.outfit(17, 430)).frame(width: 390, height: 760)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        let image = try XCTUnwrap(renderer.uiImage)
+        // ImageRenderer skips UIKit-backed scroll views. Host the real scene
+        // so the attachment includes both the question and recording control.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let view = ReviewView(walk: walk, store: store).font(.outfit(17, 430))
+        let host = UIHostingController(rootView: view)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
         let attachment = XCTAttachment(image: image)
         attachment.name = "Ripple"
         attachment.lifetime = .keepAlways
