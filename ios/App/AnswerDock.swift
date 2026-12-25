@@ -78,6 +78,8 @@ struct AnswerDock: View {
                     Spacer()
                     if walk.controls.retry {
                         Button("Keep for later") { walk.keepForLater() }
+                    } else if walk.controls.save {
+                        Text("Saving keeps text only.").font(.footnote).foregroundStyle(Color.mist)
                     }
                 }
                 .font(.outfit(16)).frame(minHeight: 44)
@@ -132,13 +134,15 @@ struct AnswerDock: View {
                 keyboard
             } else if reviewing {
                 side("Discard answer", "xmark", discard)
-                side("Add a thought", "mic.badge.plus", record)
+                if focused.wrappedValue { keyboard }
+                else { side("Add a thought", "mic.badge.plus", record) }
                 primary("Save answer", "checkmark") {
                     focused.wrappedValue = false
                     walk.advance(saving: true)
                     if !walk.hasDraft { typing = false }
                     protectNextTap()
                 }
+                .accessibilityHint(audio ? "Deletes the recording and keeps your text." : "")
                 .disabled(!walk.controls.save)
             } else {
                 keyboard

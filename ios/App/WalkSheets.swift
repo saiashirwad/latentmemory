@@ -150,7 +150,9 @@ struct WalkSummary: View {
                         Prompt(text: walk.available.isEmpty ? "No questions yet" : "Saved for later")
                     } else {
                         Prompt(text: waiting || walk.shelf.sample ? "On this iPhone" : "Synced to Mac")
-                        if waiting { Text("Syncs when your Mac reconnects.").foregroundStyle(Color.mist) }
+                        if waiting {
+                            Text(store.uploadProblem ?? "Syncs when your Mac reconnects.").foregroundStyle(Color.mist)
+                        }
                     }
                     ForEach(answers) { attempt in
                         if let card = walk.lookup(attempt.cardId) {

@@ -75,7 +75,7 @@ final class Walk {
     func source(_ shelf: Shelf) -> String {
         guard let id = shelf.threadID else { return shelf.label }
         let siblings = Set(store.cards.filter { $0.notebook == shelf.name }.compactMap(\.threadId))
-        guard siblings.count > 1 else { return shelf.label }
+        guard siblings.count > 1 || store.cards.contains(where: { $0.notebook == shelf.name && $0.threadId == nil }) else { return shelf.label }
         var length = 6
         while length < id.count && siblings.contains(where: { $0 != id && $0.suffix(length) == id.suffix(length) }) {
             length += 1
@@ -183,7 +183,8 @@ final class Walk {
 
     private func moveOn(_ commit: (Draft?) throws -> Void) {
         stopPlayback()
-        let rest = Array(queue.dropFirst())
+        let open = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
+        let rest = queue.dropFirst().compactMap { open[$0.id] }
         let next = rest.first.map {
             Draft(cardId: $0.id, sessionId: session, remaining: rest.map(\.id), walkSize: total)
         }

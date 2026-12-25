@@ -49,17 +49,11 @@ struct ReviewView: View {
         .background(Color.ink.ignoresSafeArea())
         .foregroundStyle(Color.paper)
         .statusBarHidden(walk.started != nil)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focused = false }
-            }
-        }
-        .task(id: phase == .active && store.pendingCount > 0) {
+        .task(id: phase == .active && store.pendingCount > 0 && store.uploadProblem == nil) {
             // Only released text reaches the network. Retry on foreground and
             // while the phone is awake, without requiring another completed walk.
             var delay = 3
-            while phase == .active && store.pendingCount > 0 && !Task.isCancelled {
+            while phase == .active && store.pendingCount > 0 && store.uploadProblem == nil && !Task.isCancelled {
                 do { try await store.upload() } catch is CancellationError { return } catch {}
                 if store.pendingCount == 0 { return }
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -131,12 +125,15 @@ struct ReviewView: View {
     private func question(_ card: Card) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if reviewing, card.threadId != nil {
+                    Text(walk.source(Shelf(card))).foregroundStyle(Color.mist)
+                }
                 Prompt(text: card.prompt, compact: reviewing)
                 if reviewing {
                     TextField("Your answer", text: Binding(
                         get: { walk.draft?.text ?? "" }, set: { walk.edit($0) }
                     ), axis: .vertical)
-                    .lineLimit(4...)
+                    .frame(minHeight: 110, alignment: .topLeading)
                     .focused($focused)
                     .font(.outfit(20, 415))
                     .lineSpacing(4)
