@@ -51,6 +51,39 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     }
 }
 
+struct MacInvitation {
+    let server: String
+    let code: String
+
+    init(_ input: String) throws {
+        let invalid = WalkError("Use a new pairing link from your Mac.")
+        guard let url = URLComponents(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme == "latentmemory", url.host == "pair", url.path.isEmpty,
+              url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
+              let items = url.queryItems, items.count == 2,
+              let address = items.first(where: { $0.name == "server" })?.value,
+              let key = items.first(where: { $0.name == "code" })?.value,
+              key.utf8.count == 43, key.utf8.allSatisfy({ byte in
+                  (65...90).contains(byte) || (97...122).contains(byte) || (48...57).contains(byte) || byte == 45 || byte == 95
+              }) else { throw invalid }
+        server = try MacSync.origin(address)
+        #if os(iOS) && !targetEnvironment(simulator)
+        guard server.hasPrefix("http://100.") else { throw WalkError("Use your Mac’s Tailscale address.") }
+        #endif
+        code = key
+    }
+
+    func exchange() async throws -> MacSync {
+        struct Credential: Decodable { let token: String }
+        let data = try await MacSync(server: server, token: code).request("pair", body: Data("{}".utf8))
+        let token = try JSONDecoder().decode(Credential.self, from: data).token
+        guard token.utf8.count == 43, token.utf8.allSatisfy({ (33...126).contains($0) }) else {
+            throw WalkError("The Mac returned an invalid credential.")
+        }
+        return MacSync(server: server, token: token)
+    }
+}
+
 struct MacSync {
     let server: String
     let token: String
@@ -122,11 +155,18 @@ struct MacSync {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await Self.session.data(for: request)
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await Self.session.data(for: request)
+        } catch let error as URLError where error.code != .cancelled {
+            throw WalkError("Can’t reach your Mac. Wake it and check Tailscale on both devices. Your answers are safe here.")
+        }
         guard let http = response as? HTTPURLResponse else { throw WalkError("Unexpected Mac response.") }
         switch http.statusCode {
         case 200..<300: return data
-        case 401, 403: throw WalkError("The Mac rejected your token. Check it and try again.")
+        case 401, 403:
+            throw WalkError(path == "pair" ? "That invitation expired or was used. Make a new one on your Mac." :
+                            "Your Mac declined this connection. Pair again with a new invitation.")
         default: throw WalkError("The Mac returned HTTP \(http.statusCode). Your local data is safe.")
         }
     }

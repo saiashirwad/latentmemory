@@ -40,6 +40,8 @@ final class WalkStore: ObservableObject {
     @Published private(set) var draft: Draft?
     @Published private(set) var recordings: [Draft] = []
     @Published private(set) var server = ""
+    @Published private(set) var subscriptions = Set<String>()
+    @Published private(set) var lastSync: Date?
     @Published private(set) var loadError: String?
     @Published private var pending: Set<String> = []
     var pendingCount: Int { pending.count }
@@ -92,10 +94,15 @@ final class WalkStore: ObservableObject {
         }
         let current = try db.run("SELECT json FROM drafts WHERE server=?", origin).first.map(restore)
         let clips = try db.run("SELECT json FROM recordings WHERE server IN ('',?) ORDER BY rowid", origin).map(restore)
+        let chosen = try db.run("SELECT value FROM settings WHERE key=?", "notebooks:" + origin).first
+        let names: [String] = try chosen.map(decode) ?? library.map(\.notebook)
+        let timestamp = try db.run("SELECT value FROM settings WHERE key=?", "sync:" + origin).first
         if origin != server {
             try db.run("INSERT OR REPLACE INTO settings VALUES ('server',?)", origin)
         }
         server = origin
+        subscriptions = Set(names)
+        lastSync = timestamp.flatMap { try? Date($0, strategy: .iso8601) }
         cards = library + demoCards
         attempts = history
         pending = Set(queue)
@@ -220,12 +227,47 @@ final class WalkStore: ObservableObject {
     }
     #endif
 
-    func notebooks() async throws -> [Notebook] {
+    private func index(_ client: MacSync) async throws -> [Notebook] {
         struct Index: Decodable { let notebooks: [Notebook] }
-        let client = try connection()
         let data = try await client.request("notebooks")
-        guard server == client.server else { throw CancellationError() }
         return try JSONDecoder().decode(Index.self, from: data).notebooks
+    }
+
+    func pair(_ invitation: MacInvitation) async throws -> [Notebook] {
+        let prior = server
+        if prior != invitation.server, let draft, draft.recordingURL != nil || !draft.text.isEmpty {
+            throw WalkError("Finish your current answer before switching Macs.")
+        }
+        let client = try await invitation.exchange()
+        let books = try await index(client)
+        guard prior == server else { throw CancellationError() }
+        try configure(server: client.server, token: client.token)
+        return books
+    }
+
+    func notebooks() async throws -> [Notebook] {
+        let client = try connection()
+        let books = try await index(client)
+        guard server == client.server else { throw CancellationError() }
+        return books
+    }
+
+    func sync(_ names: Set<String>) async throws -> Int {
+        let prior = server
+        let count = try await upload()
+        guard prior == server else { throw CancellationError() }
+        // Even a sync with zero selected notebooks should verify connectivity.
+        if names.isEmpty { _ = try await notebooks() }
+        try await download(names.sorted())
+        let db = try database()
+        let now = Date.now
+        try db.transaction {
+            try db.run("INSERT OR REPLACE INTO settings VALUES (?,?)", "notebooks:" + server, json(names.sorted()))
+            try db.run("INSERT OR REPLACE INTO settings VALUES (?,?)", "sync:" + server, now.ISO8601Format())
+        }
+        subscriptions = names
+        lastSync = now
+        return count
     }
 
     func download(_ names: [String]) async throws {

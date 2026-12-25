@@ -20,6 +20,7 @@
 		A6F632CF9F806CD863CB9BD8 /* MacSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE27812A42A7396CC2971BB /* MacSync.swift */; };
 		B08FE8A4B927AD46B63F2E24 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F962E1BEF49C9917BC465D1 /* Library.swift */; };
 		E7A2A1EA691C2C454204E6CF /* Ledger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39A63229DE9B2633D66CFF6 /* Ledger.swift */; };
+		FE0AD8281BC42DC9ED6C755A /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06191C8D8BC28639F6C767C1 /* Pairing.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -41,6 +42,7 @@
 
 /* Begin PBXFileReference section */
 		01755EA7BE077592B1174592 /* WalkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkTests.swift; sourceTree = "<group>"; };
+		06191C8D8BC28639F6C767C1 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		09223BBC4E9FFB2EF9F5EA1A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatentMemoryApp.swift; sourceTree = "<group>"; };
 		307C52F0B22F36D718A6126D /* Hex-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Hex-LICENSE.txt"; sourceTree = "<group>"; };
@@ -113,6 +115,7 @@
 			children = (
 				2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */,
 				4F962E1BEF49C9917BC465D1 /* Library.swift */,
+				06191C8D8BC28639F6C767C1 /* Pairing.swift */,
 				C3B579E90B420DF6BC46B101 /* ReviewView.swift */,
 				BEE77797327FB6733CD5115B /* Walk.swift */,
 			);
@@ -300,6 +303,7 @@
 				E7A2A1EA691C2C454204E6CF /* Ledger.swift in Sources */,
 				B08FE8A4B927AD46B63F2E24 /* Library.swift in Sources */,
 				A6F632CF9F806CD863CB9BD8 /* MacSync.swift in Sources */,
+				FE0AD8281BC42DC9ED6C755A /* Pairing.swift in Sources */,
 				84FB97528A6D9035D9EC6864 /* ReviewView.swift in Sources */,
 				8D1F1C1A263186062E05764F /* VoiceRecorder.swift in Sources */,
 				161CF2C9C97D91C4C29A4CCA /* Walk.swift in Sources */,

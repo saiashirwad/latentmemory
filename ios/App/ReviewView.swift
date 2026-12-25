@@ -9,6 +9,7 @@ struct ReviewView: View {
     let walk: Walk
     @ObservedObject var store: WalkStore
     @State private var sheet: Panel?
+    @State private var invitation = ""
     @State private var preparing = false
     @State private var readiness: String?
     @State private var typing = false
@@ -51,9 +52,15 @@ struct ReviewView: View {
                 if !Task.isCancelled { readiness = error.localizedDescription }
             }
         }
-        .sheet(item: $sheet) { panel in
+        .onOpenURL { link in
+            guard !walk.inProgress, (try? MacInvitation(link.absoluteString)) != nil else { return }
+            walk.stopPlayback()
+            invitation = link.absoluteString
+            sheet = .sync
+        }
+        .sheet(item: $sheet, onDismiss: { invitation = "" }) { panel in
             switch panel {
-            case .sync: SyncView(store: store, walk: walk)
+            case .sync: SyncView(store: store, walk: walk, invitation: $invitation)
             case .history: HistoryView(store: store, walk: walk)
             }
         }
