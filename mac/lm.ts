@@ -5,6 +5,7 @@ import {join, resolve} from 'node:path'
 import {NodeRuntime} from '@effect/platform-node'
 import {Context, Effect, Layer, Schedule, Schema} from 'effect'
 import {invoke, runMCP} from './agent.ts'
+import {installIPhone} from './iphone.ts'
 import {launchAgent} from './launchd.ts'
 import {buildSpeechHost, simulatorSpeech} from './simulator.ts'
 import {openStore, type Store} from './store.ts'
@@ -113,6 +114,12 @@ const program = Effect.gen(function*() {
       yield* install(speech, true)
       const status = yield* diagnose.pipe(Effect.repeat({until: s => s.ready || (s.loopback && !s.tailscale), times: 10, schedule: Schedule.spaced('250 millis')}))
       return {...status, mcpServers: {latentmemory: mcp}}
+    }
+    case 'Iphone': {
+      const option = Schema.optionalKey(Schema.NonEmptyString)
+      const settings = yield* Schema.decodeUnknownEffect(Schema.Struct({device: option, team: option, bundleId: option}))(args)
+      yield* installIPhone(settings)
+      return yield* pair({})
     }
     case 'Doctor': return yield* diagnose
     case 'Pair': return yield* pair(args)

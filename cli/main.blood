@@ -16,6 +16,8 @@ pub enum Command {
         @cli.Command(help: "Enable speech on this Mac for Simulator only")
         simulator_speech: bool,
     },
+    @cli.Command(help: "Install or upgrade the app on one connected iPhone and show the QR code")
+    Iphone { device: Option<str>, team: Option<str>, bundle_id: Option<str> },
     @cli.Command(help: "Check the library, Mac listener and Tailscale")
     Doctor,
     @cli.Command(help: "Show a five-minute QR code in Terminal or a Mac window")
