@@ -191,6 +191,44 @@ struct WalkTests {
     }
 
     @MainActor
+    private static func replacingCredentials(root: URL, origin: String) async throws {
+        let directory = root.appending(path: "migrating")
+        let tokens = TestTokens()
+        var store = WalkStore(directory: directory, tokens: tokens)
+        try store.configure(server: origin, token: "legacy")
+        try await store.download(["Legacy"])
+        try store.stage(Draft(cardId: store.cards[0].id, sessionId: "old", text: "Private"), next: nil)
+        try store.release("old")
+        let code = String(repeating: "b", count: 43)
+        let invitation = try MacInvitation("latentmemory://pair?server=\(origin)&code=\(code)")
+        precondition(store.needsLibraryConfirmation(invitation))
+        mustFail { try store.configure(server: origin, token: "different") }
+        do {
+            _ = try await store.pair(invitation)
+            fatalError("An unbound library requires explicit confirmation")
+        } catch is WalkError {}
+        let legacy = try await store.upload()
+        precondition(legacy == 0 && store.pendingCount == 1 && store.uploadProblem != nil)
+        _ = try await store.pair(invitation, confirmingLegacyLibrary: true)
+        store = WalkStore(directory: directory, tokens: tokens)
+        precondition(!store.needsLibraryConfirmation(invitation))
+        let prior = try tokens.read(for: origin)
+        do {
+            _ = try await store.pair(invitation, confirmingLegacyLibrary: true)
+            fatalError("A changed library ID must not replace a trusted pairing")
+        } catch SyncIssue.libraryChanged {}
+        mustFail { try store.configure(server: origin, token: "different") }
+        precondition(tokens.tokens[origin] == prior)
+        do {
+            try await store.upload()
+            fatalError("Sending to a different library must fail before POST")
+        } catch SyncIssue.libraryChanged {}
+        precondition(store.pendingCount == 1 && store.uploadProblem != nil)
+        let sent = try await store.upload()
+        precondition(sent == 1 && store.pendingCount == 0 && store.uploadProblem == nil)
+    }
+
+    @MainActor
     static func main() async throws {
         let root = URL(filePath: CommandLine.arguments[1])
         let origin = CommandLine.arguments[2]
@@ -262,7 +300,9 @@ struct WalkTests {
         try store.configure(server: other, token: "separate")
         store = open()
         precondition(store.pendingCount == 0 && store.cards == [demo] && store.attempts.count == 1)
-        try store.configure(server: origin, token: "wrong")
+        mustFail { try store.configure(server: origin, token: "wrong") }
+        tokens.save("wrong", for: origin)
+        try store.configure(server: origin, token: "")
         do {
             try await store.upload()
             fatalError("Expected rejection")
@@ -271,12 +311,13 @@ struct WalkTests {
         _ = try await MacSync(server: origin, token: "correct").request("attempts", body: JSONEncoder().encode(attempt))
         store = open()
         precondition(store.pendingCount == 1)
-        try store.configure(server: origin, token: "correct")
+        tokens.save("correct", for: origin)
         let sent = try await store.upload()
         precondition(sent == 1 && open().pendingCount == 0 && store.attempts.count == 2)
         let repeated = try await store.upload()
         precondition(repeated == 0)
         try await handoff(root: root, origin: origin)
         try await rejectedWalks(root: root, origin: CommandLine.arguments[3])
+        try await replacingCredentials(root: root, origin: CommandLine.arguments[4])
     }
 }

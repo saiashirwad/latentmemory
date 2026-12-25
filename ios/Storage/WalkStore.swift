@@ -329,7 +329,35 @@ final class WalkStore: ObservableObject {
         }
     }
 
+    // An address can outlive a Mac or point at a different LM_HOME.
+    // Bind its offline history to one library before replacing credentials.
+    private func libraryId(for origin: String) throws -> String? {
+        try database().run("SELECT value FROM settings WHERE key=?", "library:" + origin).first
+    }
+
+    private func verifyLibrary(_ id: String?, at origin: String) throws {
+        if let expected = try libraryId(for: origin) {
+            guard expected == id else { throw SyncIssue.libraryChanged }
+        } else if let id {
+            guard UUID(uuidString: id) != nil else { throw SyncIssue.libraryChanged }
+            try database().run("INSERT INTO settings VALUES (?,?)", "library:" + origin, id)
+        }
+    }
+
+    private func unboundLibrary(at origin: String) throws -> Bool {
+        guard try libraryId(for: origin) == nil else { return false }
+        return try !database().run("SELECT 1 FROM cards WHERE server=? LIMIT 1", origin).isEmpty
+    }
+
+    func needsLibraryConfirmation(_ invitation: MacInvitation) -> Bool {
+        (try? unboundLibrary(at: invitation.server)) ?? true
+    }
+
     func configure(server address: String, token raw: String) throws {
+        try configure(server: address, token: raw, paired: false)
+    }
+
+    private func configure(server address: String, token raw: String, paired: Bool) throws {
         let db = try database()
         let origin = try MacSync.origin(address)
         try checkSwitch(to: origin)
@@ -338,6 +366,12 @@ final class WalkStore: ObservableObject {
             _ = try tokens.read(for: origin)
         } else {
             guard token.utf8.allSatisfy({ (33...126).contains($0) }) else { throw WalkError("Check the Mac token.") }
+            // Local Simulator setup can reuse a token. Replacing an existing
+            // credential requires the checked pairing exchange below.
+            if !paired, (try? tokens.read(for: origin)) != token,
+               try libraryId(for: origin) != nil || unboundLibrary(at: origin) {
+                throw WalkError("Scan a new code to confirm this Mac's library.")
+            }
             try tokens.save(token, for: origin)
         }
         if origin != server { try load(db, origin) }
@@ -346,7 +380,7 @@ final class WalkStore: ObservableObject {
 
     private func connection() throws -> MacSync {
         guard !server.isEmpty else { throw WalkError("Connect your Mac first.") }
-        return try MacSync(server: server, token: tokens.read(for: server))
+        return try MacSync(server: server, token: tokens.read(for: server), libraryId: libraryId(for: server))
     }
 
     #if targetEnvironment(simulator)
@@ -357,27 +391,39 @@ final class WalkStore: ObservableObject {
     }
     #endif
 
-    private func index(_ client: MacSync) async throws -> [Notebook] {
-        struct Index: Decodable { let notebooks: [Notebook] }
-        let data = try await client.request("notebooks")
-        return try JSONDecoder().decode(Index.self, from: data).notebooks
+    private struct Index: Decodable {
+        let notebooks: [Notebook]
+        let libraryId: String?
     }
 
-    func pair(_ invitation: MacInvitation) async throws -> [Notebook] {
+    private func index(_ client: MacSync) async throws -> Index {
+        let data = try await client.request("notebooks")
+        let result = try JSONDecoder().decode(Index.self, from: data)
+        if let expected = client.libraryId, expected != result.libraryId { throw SyncIssue.libraryChanged }
+        return result
+    }
+
+    func pair(_ invitation: MacInvitation, confirmingLegacyLibrary: Bool = false) async throws -> [Notebook] {
         let prior = server
         try checkSwitch(to: invitation.server)
-        let client = try await invitation.exchange()
-        let books = try await index(client)
+        if !confirmingLegacyLibrary, try unboundLibrary(at: invitation.server) {
+            throw WalkError("Confirm the original library before pairing again.")
+        }
+        let client = try await invitation.exchange(expectedLibrary: libraryId(for: invitation.server))
+        let result = try await index(client)
         guard prior == server else { throw CancellationError() }
-        try configure(server: client.server, token: client.token)
-        return books
+        try checkSwitch(to: invitation.server)
+        try verifyLibrary(result.libraryId, at: client.server)
+        try configure(server: client.server, token: client.token, paired: true)
+        return result.notebooks
     }
 
     func notebooks() async throws -> [Notebook] {
         let client = try connection()
-        let books = try await index(client)
+        let result = try await index(client)
         guard server == client.server else { throw CancellationError() }
-        return books
+        try verifyLibrary(result.libraryId, at: client.server)
+        return result.notebooks
     }
 
     func sync(_ names: Set<String>) async throws -> Int {
@@ -400,12 +446,15 @@ final class WalkStore: ObservableObject {
     }
 
     func download(_ names: [String]) async throws {
-        struct Page: Decodable { let cards: [Card] }
-        let client = try connection()
+        struct Page: Decodable { let cards: [Card]; let libraryId: String? }
+        var client = try connection()
         var updates: [Card] = []
         for name in names {
             let data = try await client.request("cards", notebook: name)
             let page = try JSONDecoder().decode(Page.self, from: data)
+            guard server == client.server else { throw CancellationError() }
+            try verifyLibrary(page.libraryId, at: client.server)
+            client.libraryId = page.libraryId
             guard page.cards.allSatisfy({ card in
                 card.notebook == name && !card.id.isEmpty && !card.id.contains("\0")
                     && !card.id.hasPrefix("demo-") && !demoCards.contains(where: { $0.id == card.id })
@@ -441,7 +490,18 @@ final class WalkStore: ObservableObject {
         return try await job.value
     }
 
-    private func drainOutbox(to client: MacSync) async throws -> Int {
+    private func drainOutbox(to connection: MacSync) async throws -> Int {
+        // Check the identity before sending any text. The header on the POST
+        // also protects the write if the Mac changes libraries mid-request.
+        let discovery = try await index(connection)
+        guard connection.server == server else { throw CancellationError() }
+        try verifyLibrary(discovery.libraryId, at: server)
+        guard let id = discovery.libraryId else {
+            uploadProblem = SyncIssue.outdated.localizedDescription
+            return 0
+        }
+        var client = connection
+        client.libraryId = id
         var tried = Set<String>()
         var blocked: SyncIssue?
         var sent = 0

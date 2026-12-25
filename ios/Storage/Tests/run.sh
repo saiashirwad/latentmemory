@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:http'
+import {randomUUID} from 'node:crypto'
 import {openStore} from './mac/store.ts'
 import {syncServer} from './mac/sync.ts'
 
@@ -56,11 +57,51 @@ const partial = createServer(async (request, response) => {
 })
 partial.listen(0, '127.0.0.1')
 await once(partial, 'listening')
+// The same URL first serves a legacy Mac, then a modern Mac, then another
+// library that ignores our expected-library header. Never send text to it.
+const libraryId = randomUUID()
+let pairings = 0, posts = 0, trusted = true
+const migration = createServer(async (request, response) => {
+  const send = value => response.end(JSON.stringify(value))
+  const expected = request.headers['x-latent-memory-library']
+  if (request.url === '/v1/pair') {
+    pairings++
+    if (pairings === 1) return send({token:'a'.repeat(43), libraryId})
+    assert.equal(expected, libraryId)
+    trusted = false
+    return send({token:'z'.repeat(43), libraryId:randomUUID()})
+  }
+  if (!pairings) {
+    assert.equal(request.method, 'GET')
+    if (request.url.includes('/cards')) {
+      return send({cards:[{id:'legacy', notebook:'Legacy', prompt:'Question?', context:'hidden', createdAt:''}]})
+    }
+    return send({notebooks:[]})
+  }
+  assert.equal(expected, libraryId)
+  assert.equal(request.headers.authorization, 'Bearer ' + 'a'.repeat(43))
+  if (!trusted) {
+    assert.equal(request.method, 'GET')
+    trusted = true
+    return send({notebooks:[], libraryId:randomUUID()})
+  }
+  if (request.method === 'GET') return send({notebooks:[], libraryId})
+  assert.equal(request.url, '/v1/walks')
+  let body = ''
+  for await (const chunk of request) body += chunk
+  posts++
+  send({ids:JSON.parse(body).attempts.map(row => row.id)})
+})
+migration.listen(0, '127.0.0.1')
+await once(migration, 'listening')
 api.listen(0, '127.0.0.1')
 await once(api, 'listening')
 try {
-  const child = spawn(dir + '/check', [dir, ...[api, partial].map(server => 'http://127.0.0.1:' + server.address().port)], {stdio:'inherit'})
+  const urls = [api, partial, migration].map(server => 'http://127.0.0.1:' + server.address().port)
+  const child = spawn(dir + '/check', [dir, ...urls], {stdio:'inherit'})
   assert.equal((await once(child, 'exit'))[0], 0)
+  assert.equal(pairings, 2)
+  assert.equal(posts, 1)
   const attempts = store.review({pending:true})
   assert.equal(attempts.length, 1)
   assert.equal(attempts[0].transcript, '   Answer\non café   ')
@@ -72,6 +113,7 @@ try {
   assert.deepEqual(store.review({threadId:'recorder', pending:true}), [])
   console.log('PASS  atomic release, durable clips, isolated threads and profiles, receipts and retry-safe sync')
 } finally {
+  migration.close()
   partial.close()
   api.close()
   store.close()

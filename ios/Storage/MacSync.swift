@@ -91,20 +91,25 @@ struct MacInvitation {
         code = key
     }
 
-    func exchange() async throws -> MacSync {
-        struct Credential: Decodable { let token: String }
-        let data = try await MacSync(server: server, token: code).request("pair", body: Data("{}".utf8))
-        let token = try JSONDecoder().decode(Credential.self, from: data).token
+    func exchange(expectedLibrary: String? = nil) async throws -> MacSync {
+        struct Credential: Decodable { let token: String; let libraryId: String? }
+        let request = MacSync(server: server, token: code, libraryId: expectedLibrary)
+        let data = try await request.request("pair", body: Data("{}".utf8))
+        let credential = try JSONDecoder().decode(Credential.self, from: data)
+        let token = credential.token
         guard token.utf8.count == 43, token.utf8.allSatisfy({ (33...126).contains($0) }) else {
             throw WalkError("The Mac returned an invalid credential.")
         }
-        return MacSync(server: server, token: token)
+        if let expectedLibrary, credential.libraryId != expectedLibrary { throw SyncIssue.libraryChanged }
+        if let id = credential.libraryId, UUID(uuidString: id) == nil { throw SyncIssue.libraryChanged }
+        return MacSync(server: server, token: token, libraryId: credential.libraryId)
     }
 }
 
 struct MacSync {
     let server: String
     let token: String
+    var libraryId: String?
 
     static func walkBody(_ answers: [Attempt]) throws -> Data {
         try JSONEncoder().encode(["attempts": answers])
@@ -180,6 +185,7 @@ struct MacSync {
         guard let url = parts.url else { throw WalkError("Invalid Mac address.") }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(libraryId, forHTTPHeaderField: "X-Latent-Memory-Library")
         if let body {
             request.httpMethod = "POST"
             request.httpBody = body
