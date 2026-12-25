@@ -75,12 +75,10 @@ struct ReviewView: View {
         .task(id: phase == .active) {
             guard phase == .active, !store.server.isEmpty, !walk.inProgress, !store.syncing,
                   sheet == nil, store.lastSync?.timeIntervalSinceNow ?? -60 < -30 else { return }
-            do {
-                try await store.sync()
-                if !Task.isCancelled && phase == .active { walk.refreshAfterSync() }
-            } catch {
-                // The offline queue remains usable. Explicit sync shows details.
-            }
+            // The pull may succeed even if an outgoing walk needs attention.
+            // Leave the cached queue usable and surface errors on manual sync.
+            try? await store.sync()
+            if !Task.isCancelled && phase == .active { walk.refreshAfterSync() }
         }
         .sheet(item: $sheet) { panel in
             Group {

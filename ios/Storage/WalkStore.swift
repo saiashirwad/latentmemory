@@ -7,6 +7,12 @@ struct Card: Codable, Equatable, Identifiable {
     let id, notebook, prompt, createdAt: String
     var threadId, quote, reason, brief, readAt: String?
     var resolved: Bool?
+
+    func sameSource(as other: Card) -> Bool {
+        id == other.id && notebook == other.notebook && prompt == other.prompt &&
+        createdAt == other.createdAt && threadId == other.threadId && quote == other.quote &&
+        reason == other.reason && brief == other.brief
+    }
 }
 
 struct Attempt: Codable, Equatable, Identifiable {
@@ -92,7 +98,7 @@ final class WalkStore: ObservableObject {
         return ledger
     }
 
-    // Switching the Mac never sends another Mac's answers to the new endpoint.
+    // Each DID has a separate cache, active draft and outbox.
     // Demo answers have an empty origin and never enter the outbox.
     private func load(_ db: Ledger, _ origin: String) throws {
         let library: [Card] = try db.run("SELECT json FROM cards WHERE server=? ORDER BY rowid", origin).map(decode)
@@ -335,18 +341,18 @@ final class WalkStore: ObservableObject {
         }
     }
 
-    private func checkSwitch(to did: String) throws {
+    private func checkSwitch(to did: String, keepPending: Bool = false) throws {
         if did == server { return }
-        guard !isUploading, pending.isEmpty else { throw WalkError("Sync your waiting answers first.") }
+        guard !isUploading, keepPending || pending.isEmpty else { throw WalkError("Sync your waiting answers first.") }
         guard staged.isEmpty else { throw WalkError("End this walk first.") }
         if let draft, !draft.clips.isEmpty || !draft.text.isEmpty {
             throw WalkError("Finish this answer first.")
         }
     }
 
-    func signOut() throws {
+    func signOut(keepPending: Bool = false) throws {
         guard !syncing, !server.isEmpty else { return }
-        try checkSwitch(to: "")
+        try checkSwitch(to: "", keepPending: keepPending)
         try ATAuth.forget(did: server)
         try load(database(), "")
         uploadProblem = nil
@@ -373,17 +379,30 @@ final class WalkStore: ObservableObject {
         syncing = true
         defer { syncing = false }
         let remote = try space
-        try await upload()
+        // Always pull first. A conflicting offline walk must not block
+        // receiving new prompts or read receipts for unrelated questions.
         let data = try await remote.snapshot()
         guard server == remote.did else { throw CancellationError() }
         try cache(data, for: server)
+        try await upload()
     }
 
     private func cache(_ data: SpaceSnapshot, for did: String) throws {
         let db = try database()
         let names = Set(data.cards.map(\.notebook)).sorted()
+        let previous: [Card] = try db.run("SELECT json FROM cards WHERE server=?", did).map(decode)
+        let cached = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        let active = Set(data.cards.map(\.id))
         try db.transaction {
+            for var card in previous where !active.contains(card.id) {
+                // Retain the prompt for drafts, history and saved recordings.
+                card.resolved = true
+                try db.run("UPDATE cards SET json=? WHERE server=? AND id=?", json(card), did, card.id)
+            }
             for card in data.cards {
+                guard cached[card.id]?.sameSource(as: card) != false else {
+                    throw WalkError("A saved question changed in your Space. Your offline copy is safe.")
+                }
                 try db.run("INSERT INTO cards VALUES (?,?,?) ON CONFLICT(server,id) DO UPDATE SET json=excluded.json",
                            did, card.id, json(card))
             }
@@ -413,9 +432,10 @@ final class WalkStore: ObservableObject {
                 uploadProblem = nil
                 return count
             } catch {
-                if !(error is URLError || error is CancellationError) {
-                    uploadProblem = error.localizedDescription
-                }
+                let status = (error as? ATError)?.status ?? 0
+                let retry = error is URLError || error is CancellationError ||
+                    [408, 425, 429].contains(status) || (500...599).contains(status)
+                uploadProblem = retry ? nil : error.localizedDescription
                 throw error
             }
         }
@@ -436,7 +456,7 @@ final class WalkStore: ObservableObject {
                 guard let walk = walks.removeValue(forKey: attempt.sessionId) else { continue }
                 let ids = walk.map(\.id)
                 tried.formUnion(ids)
-                do { try await remote.sendWalk(walk) }
+                do { try await remote.sendWalk(walk, matching: cards) }
                 catch let conflict as WalkError {
                     issue = issue ?? conflict
                     continue

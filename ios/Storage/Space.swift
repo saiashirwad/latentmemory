@@ -81,7 +81,7 @@ struct PersonalSpace {
         }
     }
 
-    func sendWalk(_ answers: [Attempt]) async throws {
+    func sendWalk(_ answers: [Attempt], matching cached: [Card]) async throws {
         struct Write: Encodable {
             let space, repo, collection, rkey: String
             let record: Batch
@@ -93,7 +93,17 @@ struct PersonalSpace {
         let key = "walks-" + batch.id
         let target = "\(uri)/\(did)/\(Self.collection)/\(key)"
         let write = Write(space: uri, repo: did, collection: Self.collection, rkey: key, record: batch)
-        try await verify()
+        // A Space can be cleared and recreated under the same DID. Never
+        // attach a private reply to a missing or repurposed question.
+        let current = try await snapshot()
+        let sources = Dictionary(uniqueKeysWithValues: current.cards.map { ($0.id, $0) })
+        for answer in batch.attempts {
+            guard let source = sources[answer.cardId],
+                  let saved = cached.first(where: { $0.id == answer.cardId }),
+                  saved.sameSource(as: source) else {
+                throw WalkError("A question changed or disappeared. This walk is still on your iPhone.")
+            }
+        }
         do {
             let data = try await auth.request("com.atproto.space.createRecord", body: JSONEncoder().encode(write))
             let ack = try JSONDecoder().decode(Ack.self, from: data)

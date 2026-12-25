@@ -76,8 +76,8 @@ struct SpaceView: View {
             }
             Button("Sync now") {
                 perform {
+                    defer { walk.refreshAfterSync() }
                     try await store.sync()
-                    walk.refreshAfterSync()
                     notice = countText
                 }
             }.buttonStyle(ActionStyle())
@@ -88,11 +88,13 @@ struct SpaceView: View {
                 Spacer()
                 Button("Sign out") { confirmSignOut = true }
                     .foregroundStyle(Color.peach)
-                    .confirmationDialog("Offline copies stay on this iPhone until you delete the app.",
+                    .confirmationDialog(store.pendingCount > 0 ?
+                                        "Waiting answers stay here. Sign in with this account again to send them." :
+                                        "Offline copies stay on this iPhone until you delete the app.",
                                         isPresented: $confirmSignOut, titleVisibility: .visible) {
                         Button("Sign out", role: .destructive) {
                             perform {
-                                try store.signOut()
+                                try store.signOut(keepPending: true)
                                 walk.restore()
                                 handle = ""
                             }

@@ -115,6 +115,13 @@ final class DeviceTests: XCTestCase {
         XCTAssertEqual(resumed.held.count, 2)
         try await resumed.store.sync()
         let space = PersonalSpace(auth: auth)
+        let missing = Card(id: "removed", notebook: "A", prompt: "Old prompt", createdAt: "")
+        let orphan = Attempt(id: "test", sessionId: UUID().uuidString, cardId: missing.id,
+                             transcript: "Don't upload this", createdAt: "")
+        do {
+            try await space.sendWalk([orphan], matching: [missing])
+            XCTFail("A question deleted while offline must never create an orphaned walk.")
+        } catch let error as WalkError { XCTAssertTrue(error.message.contains("disappeared")) }
         let before = try await space.snapshot()
         XCTAssertTrue(before.attempts.isEmpty)
         let first = try XCTUnwrap(resumed.held.first)
@@ -128,14 +135,14 @@ final class DeviceTests: XCTestCase {
         let reopened = WalkStore(demoCards: Card.samples, directory: directory)
         let batch = reopened.attempts.filter { reopened.isPending($0) }
         // Simulate a connection dropping between the server commit and ACK.
-        try await space.sendWalk(batch)
+        try await space.sendWalk(batch, matching: reopened.cards)
         try await reopened.sync()
         XCTAssertEqual(reopened.pendingCount, 0)
         XCTAssertEqual(reopened.attempts.count, 3)
         let collision = Attempt(id: first.id, sessionId: first.sessionId, cardId: first.cardId,
                                 transcript: "Do not replace.", createdAt: first.createdAt)
         do {
-            try await space.sendWalk([collision])
+            try await space.sendWalk([collision], matching: reopened.cards)
             XCTFail("A different walk at the same key must not be accepted.")
         } catch let error as WalkError { XCTAssertTrue(error.message.contains("different walk")) }
         let fresh = WalkStore(directory: directory.appending(path: "fresh"))
