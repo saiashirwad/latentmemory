@@ -50,6 +50,14 @@ class XrpcError extends InputError {
   }
 }
 
+// An OAuthSession signs with the DPoP key from its creation. Keep the
+// agent bound to one DID, but pick up a new login's key on every tool call.
+export function spaceAgent(restore: () => Promise<Account>) {
+  return (command: string, args: unknown) => Effect.tryPromise({try: restore, catch: failure}).pipe(
+    Effect.flatMap(account => space(account).dispatch(command, args)),
+  )
+}
+
 export function space(account: Account) {
   const repo = account.did
   const ref = new SpaceRef(repo, spaceType, skey)

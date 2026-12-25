@@ -3,7 +3,7 @@ import {parseArgs} from 'node:util'
 import {Effect} from 'effect'
 import {commands, serveAgent} from './agent.ts'
 import {authHome, fixtureAccount, oauth, type Account} from './at-auth.ts'
-import {space} from './at-space.ts'
+import {space, spaceAgent} from './at-space.ts'
 import {bundleId, installIPhone} from './iphone.ts'
 import {InputError} from './records.ts'
 
@@ -82,9 +82,9 @@ async function main() {
     return print({mcpServers: {'latentmemory-at': server}})
   }
   const fields = item && parse(item)
-  async function run(account: Account) {
+  async function run(account: Account, restore = async () => account) {
+    if (command === 'mcp') return Effect.runPromise(serveAgent('latentmemory-at', spaceAgent(restore)))
     const {dispatch, open} = space(account)
-    if (command === 'mcp') return Effect.runPromise(serveAgent('latentmemory-at', dispatch))
     if (item) return print(await Effect.runPromise(dispatch(item.action.command, fields)))
     print(await Effect.runPromise(open(command === 'login' || command === 'setup')))
   }
@@ -98,7 +98,8 @@ async function main() {
     return print({signedOut: true})
   }
   const session = command === 'login' ? await auth.login(args[0].replace(/^@/, '')) : await auth.restore()
-  await run(session)
+  const {did} = session
+  await run(session, () => auth.restore(did))
 }
 
 try { await main() }

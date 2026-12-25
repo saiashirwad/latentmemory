@@ -110,9 +110,10 @@ export function oauth(home = authHome, resolver: Resolver = {}) {
   })
   return {
     active,
-    async restore() {
+    async restore(expectedDid?: string) {
       const did = active()
       if (!did) throw new InputError('Sign in first with lm-at login <handle>.')
+      if (expectedDid && did !== expectedDid) throw new InputError('The AT account changed. Restart the AT agent to switch.')
       return client.restore(did)
     },
     async logout() {

@@ -9,7 +9,7 @@ import {createInterface} from 'node:readline'
 import test from 'node:test'
 import {Effect} from 'effect'
 import {oauth} from './at-auth.ts'
-import {space} from './at-space.ts'
+import {space, spaceAgent} from './at-space.ts'
 
 const fixture = join(import.meta.dirname, '../tests/at-pds')
 test('scoped OAuth to a real local PDS creates only personal records and survives CLI restarts', {
@@ -64,7 +64,7 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
   {
     await using auth = oauth(home, resolver)
     const session = await auth.restore()
-    const {dispatch} = space(session)
+    const dispatch = spaceAgent(() => auth.restore(session.did))
     const cards = await Effect.runPromise(dispatch('Find', {})) as object[]
     assert.equal(cards.length, 1)
     const query = new URLSearchParams({repo: did, collection: 'app.latentmemory.entry'})
@@ -95,6 +95,12 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     assert.equal((await Effect.runPromise(dispatch('Find', {})) as object[]).length, 2)
     await auth.logout()
     assert.equal(auth.active(), undefined)
+    await assert.rejects(Effect.runPromise(dispatch('Find', {})), /Sign in first/)
+    await using another = oauth(home, resolver)
+    await another.login(identifier, approveWalker)
+    await assert.rejects(auth.restore(otherDid), /account changed/)
+    assert.equal((await Effect.runPromise(dispatch('Find', {})) as object[]).length, 2)
+    await another.logout()
   }
 })
 
