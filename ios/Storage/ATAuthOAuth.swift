@@ -47,7 +47,7 @@ actor ATProof {
             request.setValue(try proof(request, access: access, nonce: nonces[origin]), forHTTPHeaderField: "DPoP")
             let (data, http) = try await ATHTTP.call(request)
             guard let nonce = http.value(forHTTPHeaderField: "DPoP-Nonce"), !nonce.isEmpty else {
-                throw ATError(code: "MissingNonce")
+                throw ATError(code: "MissingNonce", status: http.statusCode)
             }
             nonces[origin] = nonce
             do {

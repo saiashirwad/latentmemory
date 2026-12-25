@@ -21,6 +21,9 @@ struct SpaceView: View {
                 if connected && !reauthorize { account } else { signIn }
                 if let error = problem ?? store.uploadProblem {
                     Text(error).foregroundStyle(Color.peach).accessibilityIdentifier("spaceProblem")
+                } else if store.cacheConflict {
+                    Text("Some entries changed in your Space. This iPhone kept its originals.")
+                        .foregroundStyle(Color.peach)
                 } else if let notice {
                     Text(notice).foregroundStyle(Color.mintLeaf)
                 }

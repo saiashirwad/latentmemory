@@ -62,6 +62,7 @@ final class WalkStore: ObservableObject {
     @Published private var pending: Set<String> = []
     @Published private var staged: Set<String> = []
     @Published private(set) var isUploading = false
+    @Published private(set) var cacheConflict = false
     @Published private(set) var uploadProblem: String?
     private var uploadTask: Task<Int, Error>?
 
@@ -355,6 +356,7 @@ final class WalkStore: ObservableObject {
         try checkSwitch(to: "", keepPending: keepPending)
         try ATAuth.forget(did: server)
         try load(database(), "")
+        cacheConflict = false
         uploadProblem = nil
     }
 
@@ -392,33 +394,35 @@ final class WalkStore: ObservableObject {
         let names = Set(data.cards.map(\.notebook)).sorted()
         let previous: [Card] = try db.run("SELECT json FROM cards WHERE server=?", did).map(decode)
         let cached = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
-        let active = Set(data.cards.map(\.id))
+        // A third-party client could reuse an ID with different content.
+        // Isolate just those questions and preserve local references to them.
+        let conflicts = Set(data.cards.filter { cached[$0.id]?.sameSource(as: $0) == false }.map(\.id))
+        let active = Set(data.cards.map(\.id)).subtracting(conflicts)
+        var changed = !conflicts.isEmpty
         try db.transaction {
             for var card in previous where !active.contains(card.id) {
                 // Retain the prompt for drafts, history and saved recordings.
                 card.resolved = true
                 try db.run("UPDATE cards SET json=? WHERE server=? AND id=?", json(card), did, card.id)
             }
-            for card in data.cards {
-                guard cached[card.id]?.sameSource(as: card) != false else {
-                    throw WalkError("A saved question changed in your Space. Your offline copy is safe.")
-                }
+            for card in data.cards where active.contains(card.id) {
                 try db.run("INSERT INTO cards VALUES (?,?,?) ON CONFLICT(server,id) DO UPDATE SET json=excluded.json",
                            did, card.id, json(card))
             }
-            for answer in data.attempts {
+            for answer in data.attempts where active.contains(answer.cardId) {
                 if let prior = try db.run("SELECT json FROM attempts WHERE server=? AND id=?", did, answer.id).first {
-                    guard try decode(prior) == answer else {
-                        throw WalkError("An answer changed in the Space. Your local copy is safe.")
-                    }
+                    if try decode(prior) != answer { changed = true }
                 } else {
-                    try db.run("INSERT INTO attempts VALUES (?,?,?,0)", did, answer.id, json(answer))
+                    let result = try db.run("INSERT OR IGNORE INTO attempts VALUES (?,?,?,0) RETURNING id",
+                                            did, answer.id, json(answer))
+                    if result.isEmpty { changed = true }
                 }
             }
             try db.run("INSERT OR REPLACE INTO settings VALUES (?,?)", "notebooks:" + did, json(names))
             try db.run("INSERT OR REPLACE INTO settings VALUES (?,?)", "sync:" + did, Date.now.ISO8601Format())
         }
         try load(db, did)
+        cacheConflict = changed
     }
 
     @discardableResult

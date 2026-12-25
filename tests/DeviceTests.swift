@@ -91,7 +91,7 @@ final class DeviceTests: XCTestCase {
             throw XCTSkip("Run node tests/simulator.mjs for the reference PDS.")
         }
         let user = try JSONDecoder().decode(TestUser.self, from: Data(fixture.utf8))
-        let auth = try await ATAuth.fixture(service: user.service, identifier: user.identifier, password: user.password)
+        var auth = try await ATAuth.fixture(service: user.service, identifier: user.identifier, password: user.password)
         defer { try? ATAuth.forget(did: auth.did) }
         XCTAssertEqual(auth.did, user.did)
         let store = WalkStore(demoCards: Card.samples, directory: directory)
@@ -114,7 +114,7 @@ final class DeviceTests: XCTestCase {
         resumed.advance(saving: true)
         XCTAssertEqual(resumed.held.count, 2)
         try await resumed.store.sync()
-        let space = PersonalSpace(auth: auth)
+        var space = PersonalSpace(auth: auth)
         let missing = Card(id: "removed", notebook: "A", prompt: "Old prompt", createdAt: "")
         let orphan = Attempt(id: "test", sessionId: UUID().uuidString, cardId: missing.id,
                              transcript: "Don't upload this", createdAt: "")
@@ -131,6 +131,13 @@ final class DeviceTests: XCTestCase {
         review.finish()
         XCTAssertEqual(review.store.pendingCount, 2)
         XCTAssertThrowsError(try review.store.signOut())
+        try review.store.signOut(keepPending: true)
+        XCTAssertEqual(review.store.pendingCount, 0)
+        XCTAssertEqual(review.store.attempts.map(\.transcript), ["This stays on the phone."])
+        auth = try await ATAuth.fixture(service: user.service, identifier: user.identifier, password: user.password)
+        space = PersonalSpace(auth: auth)
+        try await review.store.connect(auth)
+        XCTAssertEqual(review.store.pendingCount, 2)
         XCTAssertThrowsError(try review.store.revise(first.id, text: "Too late"))
         let reopened = WalkStore(demoCards: Card.samples, directory: directory)
         let batch = reopened.attempts.filter { reopened.isPending($0) }
@@ -150,6 +157,15 @@ final class DeviceTests: XCTestCase {
         XCTAssertEqual(fresh.attempts, batch)
         XCTAssertEqual(fresh.cards.first(where: { $0.id == first.cardId })?.resolved, true)
         XCTAssertEqual(fresh.attempts.last?.transcript, answer)
+        // A reused prompt ID must not prevent an unrelated question from
+        // syncing or lock the user out of the account on the next sign-in.
+        let ledger = try Ledger(directory: directory.appending(path: "fresh"))
+        let stale = Card(id: recall.id, notebook: recall.notebook, prompt: "An earlier question", createdAt: "")
+        try ledger.run("UPDATE cards SET json=? WHERE id=?", String(decoding: JSONEncoder().encode(stale), as: UTF8.self), stale.id)
+        try await fresh.sync()
+        XCTAssertTrue(fresh.cacheConflict)
+        XCTAssertEqual(fresh.cards.first(where: { $0.id == recall.id })?.resolved, true)
+        XCTAssertEqual(fresh.cards.first(where: { $0.id == first.cardId })?.prompt, "What should I do with a “maybe”?")
         try fresh.signOut()
         XCTAssertTrue(fresh.attempts.isEmpty)
         XCTAssertThrowsError(try ATAuth.restore(did: user.did))
