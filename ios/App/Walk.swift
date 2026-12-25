@@ -15,9 +15,10 @@ extension Card {
 struct Shelf: Hashable, Identifiable {
     let name: String
     let sample: Bool
+    let threadID: String?
     var id: Self { self }
     var label: String { sample ? "Rust · Demo" : name }
-    init(_ card: Card) { name = card.notebook; sample = card.sample }
+    init(_ card: Card) { name = card.notebook; sample = card.sample; threadID = card.threadId }
 }
 
 @MainActor @Observable
@@ -71,6 +72,17 @@ final class Walk {
 
     func lookup(_ id: String) -> Card? { store.cards.first { $0.id == id } }
 
+    func source(_ shelf: Shelf) -> String {
+        guard let id = shelf.threadID else { return shelf.label }
+        let siblings = Set(store.cards.filter { $0.notebook == shelf.name }.compactMap(\.threadId))
+        guard siblings.count > 1 else { return shelf.label }
+        var length = 6
+        while length < id.count && siblings.contains(where: { $0 != id && $0.suffix(length) == id.suffix(length) }) {
+            length += 1
+        }
+        return shelf.label + " · " + id.suffix(length)
+    }
+
     // A blank draft is a durable cursor. The final answer can be held for
     // review with no cursor, including after iOS has terminated the process.
     func restore() {
@@ -85,6 +97,7 @@ final class Walk {
             let open = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
             queue = [current] + ids.filter { $0 != current.id }.compactMap { open[$0] }
             total = draft.walkSize ?? queue.count
+            if !hasDraft && open[current.id] == nil { refreshAfterSync() }
         } else if let last = store.held.last {
             session = last.sessionId
             if let item = lookup(last.cardId) { shelf = Shelf(item) }
@@ -99,20 +112,17 @@ final class Walk {
     func begin(_ selection: Shelf) {
         guard !inProgress, !hasDraft, store.held.isEmpty else { return }
         let deck = available.filter { Shelf($0) == selection }
-        let pending = deck.filter { $0.threadId != nil }
-        let recall = deck.filter { $0.threadId == nil }
+
         let size = Int(recall_limit(UInt64(deck.count)))
         precondition(blood_last_trap_code() == 0)
-        var planned = Array(pending.prefix(size))
-        if planned.count < size {
-            planned += plan(recall, capacity: size - planned.count)
-        }
+        let planned = selection.threadID == nil ? plan(deck, capacity: size) : Array(deck.prefix(size))
         select(planned, sessionID: UUID().uuidString, selection: selection)
     }
 
     private func plan(_ deck: [Card], capacity: Int) -> [Card] {
         var last = [String: UInt64]()
         for (i, answer) in store.attempts.enumerated() { last[answer.cardId] = UInt64(i + 1) }
+        guard capacity > 0 else { return [] }
         let ranks = deck.map { last[$0.id, default: 0] }
         var order = [UInt64](repeating: 0, count: capacity)
         let count = recall_plan(ranks, ranks.count, UInt64(store.attempts.count), &order, order.count)
@@ -204,12 +214,12 @@ final class Walk {
     func refreshAfterSync() {
         guard !hasDraft, !inProgress else { return }
         let items = available
-        if store.held.isEmpty, let first = items.first(where: { !$0.sample }),
+        if store.held.isEmpty, let first = items.first(where: { !$0.sample && store.subscriptions.contains($0.notebook) }),
            shelf.sample || card == nil || !items.contains(where: { $0.id == card?.id }) {
-            begin(Shelf(items.first(where: { $0.threadId != nil }) ?? first))
+            begin(Shelf(items.first(where: { $0.threadId != nil && store.subscriptions.contains($0.notebook) }) ?? first))
         } else if card != nil {
-            let ids = Set(items.map(\.id))
-            let rest = queue.filter { ids.contains($0.id) }
+            let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+            let rest = queue.compactMap { byID[$0.id] }
             select(rest, sessionID: session, selection: rest.first.map(Shelf.init) ?? shelf)
         }
     }

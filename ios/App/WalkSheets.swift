@@ -62,7 +62,7 @@ struct QuestionList: View {
                     ForEach(grouped.keys.sorted(by: Shelf.ordered)) { shelf in
                         let disabled = walk.hasDraft || (!walk.held.isEmpty && shelf.sample != walk.shelf.sample)
                         HStack {
-                            Text(shelf.label).font(.outfit(16, 540)).foregroundStyle(Color.mist)
+                            Text(walk.source(shelf)).font(.outfit(16, 540)).foregroundStyle(Color.mist)
                             Spacer()
                             if walk.held.isEmpty, (grouped[shelf]?.count ?? 0) > 1 {
                                 Button("Start walk") { walk.begin(shelf); sheet = nil }
@@ -122,7 +122,9 @@ struct QuestionList: View {
 
 extension Shelf {
     static func ordered(_ a: Shelf, _ b: Shelf) -> Bool {
-        a.sample == b.sample ? a.name.localizedStandardCompare(b.name) == .orderedAscending : !a.sample
+        if a.sample != b.sample { return !a.sample }
+        if a.name != b.name { return a.name.localizedStandardCompare(b.name) == .orderedAscending }
+        return (a.threadID ?? "") < (b.threadID ?? "")
     }
 }
 
@@ -154,13 +156,13 @@ struct WalkSummary: View {
                         if let card = walk.lookup(attempt.cardId) {
                             Button { selected = attempt } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(Shelf(card).label).font(.outfit(15)).foregroundStyle(Color.mist)
+                                    Text(walk.source(Shelf(card))).font(.outfit(15)).foregroundStyle(Color.mist)
                                     HStack {
                                         Text(card.prompt).multilineTextAlignment(.leading).lineLimit(2)
                                         Spacer()
                                         Image(systemName: "chevron.right").font(.caption)
                                     }
-                                    if card.readAt != nil { Text("Read by agent").foregroundStyle(Color.mintLeaf) }
+                                    if !reviewing && !waiting && card.readAt != nil { Text("Read by agent").foregroundStyle(Color.mintLeaf) }
                                 }
                                 .padding(.vertical, 8)
                                 .contentShape(Rectangle())
@@ -203,7 +205,11 @@ private struct SavedAnswer: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let card = walk.lookup(attempt.cardId) { Prompt(text: card.prompt, compact: true) }
+                    if let card = walk.lookup(attempt.cardId) {
+                        Text(walk.source(Shelf(card))).foregroundStyle(Color.mist)
+                        Prompt(text: card.prompt, compact: true)
+                        if let quote = card.quote { Text("“\(quote)”").foregroundStyle(Color.mist) }
+                    }
                     if editable {
                         TextField("Answer", text: Binding(get: { revised ?? attempt.transcript },
                                                           set: { revised = $0 }), axis: .vertical)

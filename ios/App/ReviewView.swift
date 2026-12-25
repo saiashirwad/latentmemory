@@ -31,12 +31,13 @@ struct ReviewView: View {
                     Button("Try again") { store.reload(); walk.restore() }
                 }
             } else if let card = walk.card {
-                header
-                    .opacity(walk.inProgress || reviewing ? 0 : 1)
-                    .accessibilityHidden(walk.inProgress || reviewing)
-                    .disabled(walk.inProgress || reviewing)
-                    .frame(height: reviewing ? 0 : 84)
-                    .clipped()
+                if !reviewing {
+                    header
+                        .opacity(walk.inProgress ? 0 : 1)
+                        .accessibilityHidden(walk.inProgress)
+                        .disabled(walk.inProgress)
+                        .frame(height: 84)
+                }
                 question(card)
                 AnswerDock(walk: walk, typing: $typing, focused: $focused)
             } else {
@@ -107,7 +108,7 @@ struct ReviewView: View {
             Button { walk.stopPlayback(); sheet = .questions } label: {
                 HStack(spacing: 9) {
                     if preparing { ProgressView() } else { VoiceMark() }
-                    Text(walk.shelf.label).lineLimit(1)
+                    Text(walk.source(walk.shelf)).lineLimit(1).truncationMode(.middle)
                     Image(systemName: "chevron.down").font(.system(size: 12, weight: .medium))
                 }.frame(minHeight: 48)
             }
@@ -144,7 +145,7 @@ struct ReviewView: View {
                     // Leave the space occupied so recording cannot move the
                     // last line when the reader has scrolled all the way down.
                     VStack(alignment: .leading, spacing: 10) {
-                        if let brief = card.brief { Text(brief).foregroundStyle(Color.mist) }
+                        if let brief = card.brief, !brief.isEmpty { Text(brief).foregroundStyle(Color.mist) }
                         if card.quote != nil || card.reason != nil {
                             Button { sheet = .context } label: {
                                 HStack {
