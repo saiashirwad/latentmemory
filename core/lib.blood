@@ -1,0 +1,77 @@
+namespace recall
+
+// Order is local attempt sequence, never the wall clock. A clock change during
+// a walk must not make the most recent answer the first card tomorrow.
+priv const LIMIT: u64 = 10
+
+/// Keep a walk short. A notebook with fewer prompts is a single pass.
+@export("recall_limit")
+pub fn limit(cards: u64) -> u64 {
+    if cards < LIMIT { cards } else { LIMIT }
+}
+
+// Build the next part of the walk. Unseen and least-recently attempted
+// prompts alternate so importing a notebook cannot crowd out older material.
+// The host supplies one entry per card, 0 = unseen. Entries after the last
+// attempt before this walk have already been answered and are ineligible.
+priv fn plan(last: [u64], baseline: u64, mut output: [u64]) -> u64 {
+    let count = 0u64
+    for rank in last {
+        if rank > baseline { count += 1 }
+    }
+    let written = 0u64
+    while count < LIMIT && written < output.len() {
+        let fresh = last.len()
+        let review = last.len()
+        for i in 0..last.len() {
+            let rank = last[i]
+            if rank > baseline { continue }
+            let used = for j in 0..written {
+                if output[j] == i { break true }
+            } else { false }
+            if used { continue }
+            if rank == 0 {
+                if fresh == last.len() { fresh = i }
+            } else if review == last.len() || rank < last[review] {
+                review = i
+            }
+        }
+        let next = if review == last.len() || (fresh != last.len() && count % 2 == 0) {
+            fresh
+        } else {
+            review
+        }
+        if next == last.len() { break }
+        output[written] = next
+        written += 1
+        count += 1
+    }
+    written
+}
+
+@export("recall_plan")
+pub fn walk(last: [u64], baseline: u64, mut output: [u64]) -> u64 {
+    plan(last, baseline, mut output)
+}
+
+test "new prompts alternate with oldest answers and break ties by input order" {
+    let out = [0u64, 0, 0, 0, 0]
+    assert plan([8u64, 0, 4, 0, 1], 8, mut out) == 5
+    assert out[0] == 1 && out[1] == 4 && out[2] == 3 && out[3] == 2 && out[4] == 0
+}
+
+test "a resumed walk never repeats a saved attempt" {
+    let out = [0u64, 0, 0]
+    assert plan([3u64, 0, 1], 2, mut out) == 2
+    assert out[0] == 2 && out[1] == 1
+    assert plan([3u64, 4, 5], 2, mut out) == 0
+}
+
+test "respect both the walk budget and caller capacity" {
+    let out = [0u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    assert plan([0u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0, mut out) == 10
+    assert plan([1u64, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0], 0, mut out) == 1
+    let small = [0u64]
+    assert plan([0u64, 0], 0, mut small) == 1
+    assert plan([], 0, mut out) == 0
+}

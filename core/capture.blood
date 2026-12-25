@@ -1,0 +1,57 @@
+namespace recall
+
+/// On relaunch a recording may be present even with no text. Such an answer
+/// must remain recoverable until transcription succeeds or it is discarded.
+@repr(C)
+@derive(Copy)
+pub struct Controls {
+    pub record: bool
+    pub stop: bool
+    pub retry: bool
+    pub save: bool
+    pub skip: bool
+    pub edit: bool
+}
+
+priv fn controls(busy: bool, live: bool, has_audio: bool, has_text: bool) -> Controls {
+    let idle = !busy && !live
+    let ready = idle && !has_audio
+    Controls {
+        record: ready
+        stop: live && !busy
+        retry: idle && has_audio
+        save: ready && has_text
+        skip: ready && !has_text
+        edit: idle
+    }
+}
+
+@repr(C)
+@derive(Copy)
+pub struct Capture {
+    pub busy: bool
+    pub live: bool
+    pub has_audio: bool
+    pub has_text: bool
+}
+
+@export("recall_controls")
+pub fn actions(move capture: Capture) -> Controls {
+    controls(capture.busy, capture.live, capture.has_audio, capture.has_text)
+}
+
+test "do not skip or submit a recording awaiting transcription" {
+    let c = controls(false, false, true, true)
+    assert c.retry && c.edit && !c.save && !c.skip && !c.record
+    let active = controls(false, true, true, false)
+    assert active.stop && !active.retry && !active.skip && !active.edit
+    let waiting = controls(true, false, true, true)
+    assert !waiting.retry && !waiting.record && !waiting.edit && !waiting.save
+}
+
+test "stop and continue an explanation without losing the first half" {
+    let blank = controls(false, false, false, false)
+    assert blank.skip && blank.record && !blank.save
+    let draft = controls(false, false, false, true)
+    assert !draft.skip && draft.record && draft.save
+}

@@ -1,0 +1,6 @@
+blood/
+.build/
+.blood/
+.DS_Store
+xcuserdata/
+*.xcuserstate

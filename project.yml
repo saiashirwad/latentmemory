@@ -1,0 +1,83 @@
+name: LatentMemory
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    ARCHS: arm64
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  LatentMemory:
+    platform: iOS
+    type: application
+    sources:
+      - path: ios
+        excludes:
+          - "**/*.md"
+          - "**/*.sh"
+          - "**/Tests/**"
+    preBuildScripts:
+      - name: Compile Blood
+        script: '"$SRCROOT/scripts/build-core.sh"'
+        inputFiles:
+          - $(SRCROOT)/core/package.blood
+          - $(SRCROOT)/core/lib.blood
+          - $(SRCROOT)/core/capture.blood
+          - $(SRCROOT)/scripts/build-core.sh
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/libRecall.a
+          - $(DERIVED_FILE_DIR)/Recall.h
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory
+        PRODUCT_NAME: LatentMemory
+        INFOPLIST_FILE: ios/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: $(DERIVED_FILE_DIR)/Recall.h
+        OTHER_LDFLAGS: "$(inherited) $(DERIVED_FILE_DIR)/libRecall.a"
+        SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  DeviceTests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [tests/DeviceTests.swift]
+    dependencies:
+      - target: LatentMemory
+    postBuildScripts:
+      - name: Synthesize an offline speech sample
+        script: |
+          /usr/bin/say -v Samantha --file-format=caff --data-format=LEI16@16000 -o "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/answer.caf" 'The quick brown fox jumps over the lazy dog. A flash card helps me remember what I learned today.'
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/answer.caf
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.devicetests
+        GENERATE_INFOPLIST_FILE: YES
+  WalkTests:
+    platform: iOS
+    type: bundle.ui-testing
+    sources: [tests/WalkTests.swift]
+    dependencies:
+      - target: LatentMemory
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.walktests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LatentMemory
+schemes:
+  LatentMemory:
+    build:
+      targets:
+        LatentMemory: all
+        DeviceTests: [test]
+        WalkTests: [test]
+    test:
+      targets:
+        - DeviceTests
+        - WalkTests
