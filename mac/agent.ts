@@ -39,7 +39,7 @@ function operation<Fields extends Record<PropertyKey, Schema.ConstraintDecoder<u
   return {command, tool, invoke}
 }
 
-const commands = [
+export const commands = [
   operation('Notebooks', 'list_notebooks', 'List notebooks and card counts before choosing a home for a question.',
     {}, db => db.notebooks()),
   operation('Find', 'find_cards', 'Search recall cards. With threadId, search that conversation’s one-off questions and check resolved and readAt.',
@@ -87,13 +87,18 @@ function response(value: unknown) {
 }
 
 export function runMCP(store: Store) {
+  return serveAgent('latentmemory', (command, args) => invoke(store, command, args))
+}
+
+export function serveAgent(name: string,
+  dispatch: (command: string, args: unknown) => ReturnType<typeof invoke>) {
   const registrations = McpServer.toolSource({
     list: Effect.succeed(commands.map(entry => entry.tool)),
     owns: name => commands.some(entry => entry.tool.name === name),
     call: (name, args) => {
       const action = commands.find(entry => entry.tool.name === name)
       if (!action) return Effect.fail(new McpSchema.InvalidParams({message: 'Unknown tool'}))
-      return invoke(store, action.command, args).pipe(Effect.match({
+      return dispatch(action.command, args).pipe(Effect.match({
         onSuccess: response,
         onFailure: error => new McpSchema.CallToolResult({
           isError: true, content: [McpSchema.TextContent.make({text: error.message})],
@@ -102,7 +107,7 @@ export function runMCP(store: Store) {
     },
   })
   return McpServer.runStdio({
-    name: 'latentmemory', version: '0.3.0', instructions, registrations,
+    name, version: '0.3.0', instructions, registrations,
     protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18,
       McpProtocol.v2025_03_26, McpProtocol.v2024_11_05],
     onStdinEnd: 'drain', maxBufferSize: 4 * 1024 * 1024,

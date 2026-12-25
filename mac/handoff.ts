@@ -1,4 +1,3 @@
-import {randomUUID} from 'node:crypto'
 import type {DatabaseSync} from 'node:sqlite'
 import {Schema} from 'effect'
 import type {library} from './library.ts'
@@ -12,7 +11,7 @@ type Status = typeof Question.Type & {readAt: string | null, coveredBy: string |
 
 // Recall and one-off questions share a wire format. Keep their records
 // separate so neither a default review nor a legacy client crosses threads.
-export function handoff(db: DatabaseSync, archive: ReturnType<typeof library>) {
+export function handoff(db: DatabaseSync, archive: ReturnType<typeof library>, id: (...parts: string[]) => string) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS questions (
       id TEXT PRIMARY KEY, createdAt TEXT NOT NULL, notebook TEXT NOT NULL,
@@ -78,7 +77,7 @@ export function handoff(db: DatabaseSync, archive: ReturnType<typeof library>) {
   return {
     ask({notebook = 'Inbox', prompt, quote, threadId, reason, brief = ''}: Ask) {
       const q = Schema.decodeUnknownSync(Question)({
-        id: randomUUID(), createdAt: new Date().toISOString(), notebook: notebook.trim(),
+        id: id('questions', threadId, notebook.trim(), prompt.trim()), createdAt: new Date().toISOString(), notebook: notebook.trim(),
         threadId, prompt: prompt.trim(), quote, reason, brief,
       })
       db.prepare(`

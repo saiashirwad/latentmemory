@@ -24,7 +24,16 @@ function text(value: string, key: string) {
 }
 
 export function openStore(path: string) {
-  const db = new DatabaseSync(path, {timeout: 5000})
+  return buildStore(new DatabaseSync(path, {timeout: 5000}))
+}
+
+// Remote projections supply their own identity and publication rules. All
+// command validation, handoff and review queries stay the same.
+export function buildStore(db: DatabaseSync, options?: {
+  id: (...parts: string[]) => string
+  publish: ReturnType<typeof library>['write']
+}) {
+  const id = options?.id ?? (() => randomUUID())
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = FULL;
@@ -62,8 +71,9 @@ export function openStore(path: string) {
   const byId = db.prepare('SELECT * FROM attempts WHERE id = ?')
   const feedback = db.prepare('SELECT * FROM assessments WHERE attemptId = ? ORDER BY rowid')
 
-  const archive = library(db)
-  const {ask, questions, markRead, resolve} = handoff(db, archive)
+  const local = library(db)
+  const archive = options ? {...local, write: options.publish} : local
+  const {ask, questions, markRead, resolve} = handoff(db, archive, id)
   return {
     ask, markRead, resolve,
     ...ingest(db, archive),
@@ -101,7 +111,7 @@ export function openStore(path: string) {
       const question = text(prompt, 'prompt').trim()
       if (context !== '') text(context, 'context')
       db.prepare('INSERT INTO cards VALUES (?, ?, ?, ?, ?) ON CONFLICT(notebook, prompt) DO NOTHING')
-        .run(randomUUID(), name, question, context, new Date().toISOString())
+        .run(id('cards', name, question), name, question, context, new Date().toISOString())
       const card = db.prepare('SELECT * FROM cards WHERE notebook = ? AND prompt = ?').get(name, question) as typeof Card.Type
       if (card.context !== context) throw new InputError('This prompt already exists with different context')
       archive.write('cards', card)
@@ -140,7 +150,7 @@ export function openStore(path: string) {
       db.prepare(`
         INSERT INTO assessments SELECT ?, ?, ?, ?
         WHERE NOT EXISTS (SELECT 1 FROM assessments WHERE attemptId = ? AND feedback = ?)
-      `).run(randomUUID(), attemptId, text(feedback, 'feedback'), new Date().toISOString(), attemptId, feedback)
+      `).run(id('assessments', attemptId, feedback), attemptId, text(feedback, 'feedback'), new Date().toISOString(), attemptId, feedback)
       const saved = db.prepare('SELECT * FROM assessments WHERE attemptId = ? AND feedback = ?').get(attemptId, feedback) as typeof Assessment.Type
       archive.write('assessments', saved)
       return saved
