@@ -4,6 +4,7 @@ import {Effect} from 'effect'
 import {commands, serveAgent} from './agent.ts'
 import {authHome, fixtureAccount, oauth, type Account} from './at-auth.ts'
 import {space} from './at-space.ts'
+import {bundleId, installIPhone} from './iphone.ts'
 import {InputError} from './records.ts'
 
 process.umask(0o077)
@@ -31,6 +32,7 @@ function help() {
   console.log([
     'Latent Memory · personal AT Space',
     '  lm-at login <handle>  ·  setup  ·  logout  ·  status  ·  mcp-config  ·  mcp',
+    '  lm-at iphone [--team <id>] [--device <udid>]',
     ...actions.map(({usage}) => '  lm-at ' + usage),
   ].join('\n'))
 }
@@ -58,6 +60,17 @@ async function main() {
   if (!command || command === '--help' || command === 'help') return help()
   if (item && args.length === 1 && args[0] === '--help') {
     return console.log('lm-at ' + item.usage + '\n' + item.action.tool.description)
+  }
+  if (command === 'iphone') {
+    const usage = 'lm-at iphone [--team <id>] [--device <udid>]'
+    if (args.length === 1 && args[0] === '--help') return console.log(usage)
+    const options = {team: {type: 'string'}, device: {type: 'string'}} as const
+    let settings
+    try { settings = parseArgs({args, options}).values } catch { throw new InputError('Usage: ' + usage) }
+    await Effect.runPromise(installIPhone(settings).pipe(Effect.mapError(error =>
+      error instanceof InputError ? error : error.cause instanceof InputError ? error.cause :
+        new InputError('Could not install the Spaces app. Check Xcode signing and device access.'))))
+    return print({installed: bundleId})
   }
   if (!item && !['mcp', 'mcp-config', 'setup', 'status', 'login', 'logout'].includes(command)) {
     throw new InputError('Unknown command. Run lm-at --help.')

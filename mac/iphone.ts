@@ -9,7 +9,9 @@ interface Device {
   connectionProperties: {tunnelState: string}
 }
 
-const original = 'dev.texoport.latentmemory'
+// This checkout builds only the Spaces app. Never inherit the bundle ID of
+// an existing local-first installation, even if that phone is already paired.
+export const bundleId = 'dev.texoport.latentmemory.space'
 
 function devicectl(...args: string[]) {
   return JSON.parse(execFileSync('xcrun', ['devicectl', ...args, '--quiet', '--json-output', '-', '--timeout', '15'],
@@ -21,7 +23,7 @@ export function chooseDevice(devices: Device[], requested?: string) {
     hw.reality === 'physical' && hw.deviceType === 'iPhone' && connection.tunnelState === 'connected'
     && (!requested || requested === hw.udid))
   if (!phones.length) throw new InputError('Connect and unlock your iPhone. Trust this Mac and enable Developer Mode.')
-  if (phones.length !== 1) throw new InputError('Several phones connected. Use lm iphone --device UDID.')
+  if (phones.length !== 1) throw new InputError('Several phones connected. Use lm-at iphone --device UDID.')
   return phones[0].hardwareProperties.udid
 }
 
@@ -34,29 +36,17 @@ function signingTeam() {
     const team = /^OU=([A-Z0-9]{10})$/m.exec(certificate.subject)?.[1]
     if (team && ids.includes(certificate.fingerprint.replaceAll(':', ''))) teams.add(team)
   }
-  if (teams.size !== 1) throw new InputError('Sign in to Xcode and use lm iphone --team TEAM_ID to select your development team.')
+  if (teams.size !== 1) throw new InputError('Sign in to Xcode and use lm-at iphone --team TEAM_ID to select your development team.')
   return Array.from(teams)[0]
 }
 
-export function chooseBundle(team: string, installed: string[], requested?: string) {
-  if (requested) return requested
-  if (installed.includes(original)) return original
-  return 'app.latentmemory.t' + team.toLowerCase()
-}
-
-// A separate command keeps setup safe to repeat while the phone is away.
-// An in-place installation preserves the sandbox and existing Keychain entries.
 export const installIPhone = Effect.fn('installIPhone')(function*(options: {
-  device?: string, team?: string, bundleId?: string,
+  device?: string, team?: string,
 }) {
   const device = yield* Effect.try(() => chooseDevice(devicectl('list', 'devices').devices, options.device))
   const team = yield* Effect.try(() => options.team || signingTeam())
-  const bundleId = yield* Effect.try(() => {
-    const apps: {bundleIdentifier: string}[] = devicectl('device', 'info', 'apps', '--device', device).apps
-    return chooseBundle(team, apps.map(a => a.bundleIdentifier), options.bundleId)
-  })
-  if (!/^[A-Z0-9]{10}$/.test(team) || !/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(bundleId)) {
-    return yield* Effect.fail(new InputError('Check the development team and app bundle ID.'))
+  if (!/^[A-Z0-9]{10}$/.test(team)) {
+    return yield* Effect.fail(new InputError('Check the development team.'))
   }
   const root = join(import.meta.dirname, '..')
   const output = join(root, '.build/iphone')

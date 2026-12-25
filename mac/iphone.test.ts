@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chooseDevice, chooseBundle} from './iphone.ts'
+import {chooseDevice, bundleId} from './iphone.ts'
 
 test('iPhone install ignores simulators and disconnected devices, requires an explicit choice on ambiguity', () => {
   const phone = (udid: string, reality = 'physical', tunnelState = 'connected') => ({
@@ -16,9 +16,6 @@ test('iPhone install ignores simulators and disconnected devices, requires an ex
   assert.throws(() => chooseDevice(devices, 'closed'))
 })
 
-test('upgrades retain the existing app ID, new users get an ID scoped to their team', () => {
-  const original = 'dev.texoport.latentmemory'
-  assert.equal(chooseBundle('TEAM', [original]), original)
-  assert.equal(chooseBundle('TEAM', []), 'app.latentmemory.tteam')
-  assert.equal(chooseBundle('TEAM', [], 'example.app'), 'example.app')
+test('a Spaces install never targets the local-first app', () => {
+  assert.equal(bundleId, 'dev.texoport.latentmemory.space')
 })
