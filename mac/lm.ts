@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process'
-import {mkdirSync} from 'node:fs'
+import {existsSync, mkdirSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {NodeRuntime} from '@effect/platform-node'
@@ -44,9 +44,15 @@ const diagnose = Effect.gen(function*() {
   const server = ip && `http://${ip}:${port}`
   const loopback = yield* check(db, 'http://127.0.0.1:' + port)
   const reachable = server ? yield* check(db, server) : false
+  const folder = db.library.current()?.folder
+  const library = db.library.health()
+  const healthy = library === 'available' || library === 'unconfigured'
   return {
-    loopback, tailscale: ip ?? null, ready: reachable, pairedDevices: db.pairing.list().length,
-    next: !loopback ? 'Run lm setup to start the Mac service.' :
+    library,
+    folder, git: !!folder && existsSync(join(folder, '.git')),
+    loopback, tailscale: ip ?? null, ready: reachable && healthy, pairedDevices: db.pairing.list().length,
+    next: !healthy ? 'Restore the library folder and run lm setup to repair missing records.' :
+      !loopback ? 'Run lm setup to start the Mac service.' :
       !ip ? 'Connect this Mac to Tailscale and check tailscale status.' :
       !reachable ? 'Check the login service and run lm doctor again in ten seconds.' :
       'Use lm pair to connect an iPhone on this tailnet.',
@@ -100,12 +106,17 @@ const program = Effect.gen(function*() {
   switch (command) {
     case 'Serve': return yield* serve(db, pairingToken(home), port, tailscale, speech ? simulatorSpeech : null)
     case 'Setup': {
+      const folder = args.folder === undefined ? db.library.current()?.folder ?? join(homedir(), 'LatentMemory')
+        : resolve(Schema.decodeUnknownSync(Schema.NonEmptyString)(args.folder))
+      const profile = yield* Effect.try(() => db.library.setup(folder, args.git === true))
+      if (args.localOnly) return {...profile, mcpServers: {latentmemory: mcp}}
       yield* install(speech, true)
       const status = yield* diagnose.pipe(Effect.repeat({until: s => s.ready || (s.loopback && !s.tailscale), times: 10, schedule: Schedule.spaced('250 millis')}))
       return {...status, mcpServers: {latentmemory: mcp}}
     }
     case 'Doctor': return yield* diagnose
     case 'Pair': return yield* pair(args)
+    case 'Snapshot': return yield* Effect.try(() => db.library.snapshot())
     case 'Devices': return db.pairing.list()
     case 'Revoke': return {revoked: db.pairing.revoke(Schema.decodeUnknownSync(Schema.String)(args.id))}
     case 'Install': return yield* install(speech, tailscale)

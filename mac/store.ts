@@ -3,6 +3,7 @@ import {pairing} from './pairing.ts'
 import {DatabaseSync} from 'node:sqlite'
 
 import {Schema} from 'effect'
+import {library} from './library.ts'
 import {Attempt, InputError, type Card, type Assessment} from './records.ts'
 
 type Page = {limit?: number, offset?: number}
@@ -57,7 +58,9 @@ export function openStore(path: string) {
   const byId = db.prepare('SELECT * FROM attempts WHERE id = ?')
   const feedback = db.prepare('SELECT * FROM assessments WHERE attemptId = ? ORDER BY rowid')
 
+  const archive = library(db)
   return {
+    library: archive,
     pairing: pairing(db),
     close: () => db.close(),
     notebooks: () => db.prepare(`
@@ -80,6 +83,7 @@ export function openStore(path: string) {
         .run(randomUUID(), name, question, context, new Date().toISOString())
       const card = db.prepare('SELECT * FROM cards WHERE notebook = ? AND prompt = ?').get(name, question) as typeof Card.Type
       if (card.context !== context) throw new InputError('This prompt already exists with different context')
+      archive.write('cards', card)
       return card
     },
     accept(input: unknown) {
@@ -96,6 +100,7 @@ export function openStore(path: string) {
           throw new InputError('Attempt ID already has a different answer or metadata', 409)
         }
       }
+      archive.write('attempts', attempt.value)
       return {id}
     },
     sessions: ({limit = -1, offset = 0}: Page = {}) => sessions.all(limit, offset),
@@ -116,6 +121,7 @@ export function openStore(path: string) {
         WHERE NOT EXISTS (SELECT 1 FROM assessments WHERE attemptId = ? AND feedback = ?)
       `).run(randomUUID(), attemptId, text(feedback, 'feedback'), new Date().toISOString(), attemptId, feedback)
       const saved = db.prepare('SELECT * FROM assessments WHERE attemptId = ? AND feedback = ?').get(attemptId, feedback) as typeof Assessment.Type
+      archive.write('assessments', saved)
       return saved
     },
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtempSync, rmSync, statSync} from 'node:fs'
+import {mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import type {AddressInfo} from 'node:net'
@@ -189,4 +189,70 @@ test('invites expire, cannot fetch a notebook or be replayed, and devices revoke
   assert.equal(store.pairing.revoke(store.pairing.list().find(device => device.lastSeen)!.id as string), true)
   assert.equal((await request(token)).status, 401)
   assert.equal((await request(second)).status, 200)
+})
+
+test('git library survives a clone without runtime files, auth or unrelated staged files', t => {
+  const {home, store, cli} = setup(t)
+  const folder = join(home, 'My Library')
+  const git = (...args: string[]) => execFileSync('git', ['-C', folder, ...args], {encoding: 'utf8'}).trim()
+  const token = pairingToken(home)
+  const card = store.add({prompt: 'What changed?', context: 'Compare both.'})
+  cli(['setup', '--local-only', '--folder', folder, '--git'])
+  cli(['setup', '--local-only', '--folder', folder, '--git'])
+  const attempt = {...answer, id: '../../private', cardId: card.id}
+  store.accept(attempt)
+  store.accept(attempt)
+  const note = {attemptId: attempt.id, feedback: 'Notice the counterexample.'}
+  assert.equal(store.assess(note).id, store.assess(note).id)
+  const localOnly = join(folder, 'notes')
+  writeFileSync(localOnly, token)
+  git('add', 'notes')
+  const version = store.library.snapshot()
+  assert.equal(git('rev-parse', 'HEAD'), version.commit)
+  assert.equal(store.library.snapshot().commit, version.commit)
+  assert.equal(git('diff', '--cached', '--name-only'), 'notes')
+  assert.equal(git('remote'), '')
+  const paths = git('ls-tree', '-r', '--name-only', 'HEAD').split('\n')
+  assert.equal(paths.length, 5)
+  for (const path of paths) assert.ok(!git('show', 'HEAD:' + path).includes(token))
+  const clone = join(home, 'Restored')
+  git('clone', '-q', '--no-local', folder, clone)
+  const restored = openStore(join(home, 'fresh.sqlite'))
+  t.after(() => restored.close())
+  restored.library.setup(clone, false)
+  assert.deepEqual(restored.review(), store.review())
+  assert.equal(restored.pairing.list().length, 0)
+  assert.equal(restored.review()[0].transcript, answer.transcript)
+})
+
+test('a missing archive blocks acknowledgement and retry repairs the file without duplicating the answer', t => {
+  const {store, home} = setup(t)
+  const folder = join(home, 'Records')
+  store.library.setup(folder, false)
+  const {id: cardId} = store.add({prompt: 'Recall this.'})
+  const dir = join(folder, 'attempts')
+  renameSync(dir, dir + '.old')
+  assert.equal(store.library.health(), 'unavailable')
+  assert.throws(() => store.accept({...answer, cardId}))
+  renameSync(dir + '.old', dir)
+  assert.equal(store.library.health(), 'incomplete')
+  assert.deepEqual(store.accept({...answer, cardId}), {id: answer.id})
+  assert.equal(store.library.health(), 'available')
+  const [file] = readdirSync(dir)
+  assert.equal(store.review().length, 1)
+  const path = join(dir, file)
+  writeFileSync(path, 'modified')
+  assert.throws(() => store.accept({...answer, cardId}))
+  assert.equal(readFileSync(path,'utf8'), 'modified')
+})
+
+test('setup refuses unrelated folders and symlinks', t => {
+  const {store, home} = setup(t)
+  const folder = join(home, 'Data')
+  assert.throws(() => store.library.setup(home, true))
+  store.library.setup(folder, false)
+  rmSync(join(folder, 'cards'), {recursive: true})
+  symlinkSync(home, join(folder, 'cards'))
+  assert.throws(() => store.add({prompt: 'Do not write through the link.'}))
+  assert.equal(readdirSync(home).filter(f => f.endsWith('.json')).length, 0)
 })
