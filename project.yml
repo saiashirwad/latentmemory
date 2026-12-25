@@ -34,7 +34,7 @@ targets:
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory
+        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.space
         PRODUCT_NAME: LatentMemory
         INFOPLIST_FILE: ios/Info.plist
         SWIFT_OBJC_BRIDGING_HEADER: $(DERIVED_FILE_DIR)/Recall.h
@@ -44,7 +44,7 @@ targets:
   DeviceTests:
     platform: iOS
     type: bundle.unit-test
-    sources: [tests/DeviceTests.swift]
+    sources: [tests/DeviceTests.swift, tests/ATOAuthTests.swift]
     dependencies:
       - target: LatentMemory
     postBuildScripts:
@@ -56,7 +56,7 @@ targets:
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.devicetests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.space.devicetests
         GENERATE_INFOPLIST_FILE: YES
   WalkTests:
     platform: iOS
@@ -67,7 +67,7 @@ targets:
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.walktests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.texoport.latentmemory.space.walktests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: LatentMemory
 schemes:

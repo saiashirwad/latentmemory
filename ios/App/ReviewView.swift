@@ -10,7 +10,6 @@ struct ReviewView: View {
     @ObservedObject var store: WalkStore
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Panel?
-    @State private var invitation = ""
     @State private var preparing = false
     @State private var readiness: String?
     @State private var typing = false
@@ -73,19 +72,23 @@ struct ReviewView: View {
                 if !Task.isCancelled { readiness = error.localizedDescription }
             }
         }
-        .onOpenURL { link in
-            guard !walk.inProgress, (try? MacInvitation(link.absoluteString)) != nil else { return }
-            walk.stopPlayback()
-            invitation = link.absoluteString
-            sheet = .sync
+        .task(id: phase == .active) {
+            guard phase == .active, !store.server.isEmpty, !walk.inProgress, !store.syncing,
+                  sheet == nil, store.lastSync?.timeIntervalSinceNow ?? -60 < -30 else { return }
+            do {
+                try await store.sync()
+                if !Task.isCancelled && phase == .active { walk.refreshAfterSync() }
+            } catch {
+                // The offline queue remains usable. Explicit sync shows details.
+            }
         }
-        .sheet(item: $sheet, onDismiss: { invitation = "" }) { panel in
+        .sheet(item: $sheet) { panel in
             Group {
                 switch panel {
                 case .questions: QuestionList(walk: walk, store: store, sheet: $sheet, preparing: $preparing)
                 case .context:
                     if let card = walk.card { ContextSheet(card: card) }
-                case .sync: SyncView(store: store, walk: walk, invitation: $invitation)
+                case .sync: SpaceView(store: store, walk: walk)
                 case .history: HistoryView(store: store, walk: walk)
                 }
             }

@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		015B353BBF57DB11A0A6B04E /* Hex-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 307C52F0B22F36D718A6126D /* Hex-LICENSE.txt */; };
 		03632AFF600DA9700FB9BDD1 /* WalkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F03A475D55A6831B20666A5 /* WalkStore.swift */; };
+		0A5512525EB3E96C2E1B1E24 /* ATAuthOAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8492E73E88ED3FB3F08A548 /* ATAuthOAuth.swift */; };
+		0B716FE9956049947D901A52 /* ATAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6102F4787F0F91804582D929 /* ATAuth.swift */; };
 		0C5D08D491F370B16DBECEDB /* LatentMemoryApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */; };
 		161CF2C9C97D91C4C29A4CCA /* Walk.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE77797327FB6733CD5115B /* Walk.swift */; };
 		24222574096866CF0987F137 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCB582D88FD45E145413726 /* Capture.swift */; };
@@ -16,20 +18,24 @@
 		2EFC25BA5BDB6DFA69181C77 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3FBD9D09C48BD009CB83AEA3 /* Assets.xcassets */; };
 		30CD74833EBD2A40F701AFA6 /* Outfit-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9FFCA6A40BBD5C05442DF20E /* Outfit-OFL.txt */; };
 		42D7F7DD9C92947E71503C9F /* Lagoon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE945E307C8C5597C4BE4AA /* Lagoon.swift */; };
+		46EE4C4D0A9A889252A3D830 /* ATOAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207722DED7E8CB46D436939F /* ATOAuthTests.swift */; };
 		619E6E597EC7BC03A93D49F4 /* DMMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 369CB19850D628B754E023B6 /* DMMono-OFL.txt */; };
 		670AE5E3AC7A6CDA13A49660 /* Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9366D820F2D295389131872A /* Recording.swift */; };
 		6BF6776BC806AD472BBDFA3C /* AnswerDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DFC128C6AED566A79984590 /* AnswerDock.swift */; };
+		7B15A92FA828095C34131F8F /* ATAuthBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF2ADF01A40B455A38B0AA01 /* ATAuthBrowser.swift */; };
+		80076F1EA264CF9E03676AD3 /* SpaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DDF926FE56D79E5784C82CC /* SpaceView.swift */; };
 		83DF33D3ED43DDC501C63D06 /* WalkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01755EA7BE077592B1174592 /* WalkTests.swift */; };
 		84FB97528A6D9035D9EC6864 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3B579E90B420DF6BC46B101 /* ReviewView.swift */; };
 		88CC50F3AC3CC5377CE3BB1A /* WalkSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0808919F8E8259761A18702 /* WalkSheets.swift */; };
 		8BBAFAEB79A80B14262350A6 /* DMMono.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D251542936C766D786B5AC5C /* DMMono.ttf */; };
 		8D1F1C1A263186062E05764F /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA97ABA1CC99A192F8E1E04 /* VoiceRecorder.swift */; };
 		9E0415CDA2E1EC440ADC6F9B /* DeviceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71711C896314EFE40C6AEE5D /* DeviceTests.swift */; };
-		A6F632CF9F806CD863CB9BD8 /* MacSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE27812A42A7396CC2971BB /* MacSync.swift */; };
 		A6F7573B879B3C3CFE765949 /* Outfit.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1DBF4A44FA4E63D184741386 /* Outfit.ttf */; };
+		B00A109669F424E0C5DFC85B /* Space.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F4FC080E21A735236D87CC2 /* Space.swift */; };
 		B08FE8A4B927AD46B63F2E24 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F962E1BEF49C9917BC465D1 /* Library.swift */; };
 		E7A2A1EA691C2C454204E6CF /* Ledger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39A63229DE9B2633D66CFF6 /* Ledger.swift */; };
-		FE0AD8281BC42DC9ED6C755A /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06191C8D8BC28639F6C767C1 /* Pairing.swift */; };
+		F0A721284B45750B6224CBD0 /* SimulatorSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8B342C2EF4CFC81F5AEBC3 /* SimulatorSpeech.swift */; };
+		FC5814F38029032C6228A80B /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28741BE73D61292B7306D7B /* Keychain.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -51,32 +57,38 @@
 
 /* Begin PBXFileReference section */
 		01755EA7BE077592B1174592 /* WalkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkTests.swift; sourceTree = "<group>"; };
-		06191C8D8BC28639F6C767C1 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		09223BBC4E9FFB2EF9F5EA1A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1DBF4A44FA4E63D184741386 /* Outfit.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Outfit.ttf; sourceTree = "<group>"; };
+		1DDF926FE56D79E5784C82CC /* SpaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceView.swift; sourceTree = "<group>"; };
+		207722DED7E8CB46D436939F /* ATOAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATOAuthTests.swift; sourceTree = "<group>"; };
 		2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatentMemoryApp.swift; sourceTree = "<group>"; };
 		307C52F0B22F36D718A6126D /* Hex-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Hex-LICENSE.txt"; sourceTree = "<group>"; };
 		369CB19850D628B754E023B6 /* DMMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "DMMono-OFL.txt"; sourceTree = "<group>"; };
+		3B8B342C2EF4CFC81F5AEBC3 /* SimulatorSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorSpeech.swift; sourceTree = "<group>"; };
 		3BE945E307C8C5597C4BE4AA /* Lagoon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lagoon.swift; sourceTree = "<group>"; };
 		3FBD9D09C48BD009CB83AEA3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4DFC128C6AED566A79984590 /* AnswerDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnswerDock.swift; sourceTree = "<group>"; };
 		4F962E1BEF49C9917BC465D1 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		5DCB582D88FD45E145413726 /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
+		6102F4787F0F91804582D929 /* ATAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATAuth.swift; sourceTree = "<group>"; };
 		6A65373A84D43F21291BCEB9 /* DeviceTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DeviceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6BA97ABA1CC99A192F8E1E04 /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
 		6F03A475D55A6831B20666A5 /* WalkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkStore.swift; sourceTree = "<group>"; };
+		6F4FC080E21A735236D87CC2 /* Space.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Space.swift; sourceTree = "<group>"; };
 		71711C896314EFE40C6AEE5D /* DeviceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceTests.swift; sourceTree = "<group>"; };
 		7401D55A3D0416A92FD47142 /* HexSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexSpeech.swift; sourceTree = "<group>"; };
 		9366D820F2D295389131872A /* Recording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recording.swift; sourceTree = "<group>"; };
 		9FFCA6A40BBD5C05442DF20E /* Outfit-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Outfit-OFL.txt"; sourceTree = "<group>"; };
 		A0808919F8E8259761A18702 /* WalkSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkSheets.swift; sourceTree = "<group>"; };
+		A28741BE73D61292B7306D7B /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		A39A63229DE9B2633D66CFF6 /* Ledger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ledger.swift; sourceTree = "<group>"; };
 		B1AFD38954F69C6DF7FD5EDE /* LatentMemory.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LatentMemory.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		BEE27812A42A7396CC2971BB /* MacSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSync.swift; sourceTree = "<group>"; };
+		B8492E73E88ED3FB3F08A548 /* ATAuthOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATAuthOAuth.swift; sourceTree = "<group>"; };
 		BEE77797327FB6733CD5115B /* Walk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Walk.swift; sourceTree = "<group>"; };
 		C3B579E90B420DF6BC46B101 /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
 		C9700B9D8E2834FF157A5BDF /* WalkTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WalkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D251542936C766D786B5AC5C /* DMMono.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono.ttf; sourceTree = "<group>"; };
+		DF2ADF01A40B455A38B0AA01 /* ATAuthBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATAuthBrowser.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -114,6 +126,7 @@
 		61BD0B0EA6138ED348CA17E2 /* tests */ = {
 			isa = PBXGroup;
 			children = (
+				207722DED7E8CB46D436939F /* ATOAuthTests.swift */,
 				71711C896314EFE40C6AEE5D /* DeviceTests.swift */,
 				01755EA7BE077592B1174592 /* WalkTests.swift */,
 			);
@@ -123,8 +136,13 @@
 		729BDB18093CE7B991530843 /* Storage */ = {
 			isa = PBXGroup;
 			children = (
+				6102F4787F0F91804582D929 /* ATAuth.swift */,
+				DF2ADF01A40B455A38B0AA01 /* ATAuthBrowser.swift */,
+				B8492E73E88ED3FB3F08A548 /* ATAuthOAuth.swift */,
+				A28741BE73D61292B7306D7B /* Keychain.swift */,
 				A39A63229DE9B2633D66CFF6 /* Ledger.swift */,
-				BEE27812A42A7396CC2971BB /* MacSync.swift */,
+				3B8B342C2EF4CFC81F5AEBC3 /* SimulatorSpeech.swift */,
+				6F4FC080E21A735236D87CC2 /* Space.swift */,
 				6F03A475D55A6831B20666A5 /* WalkStore.swift */,
 			);
 			path = Storage;
@@ -148,8 +166,8 @@
 				3BE945E307C8C5597C4BE4AA /* Lagoon.swift */,
 				2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */,
 				4F962E1BEF49C9917BC465D1 /* Library.swift */,
-				06191C8D8BC28639F6C767C1 /* Pairing.swift */,
 				C3B579E90B420DF6BC46B101 /* ReviewView.swift */,
+				1DDF926FE56D79E5784C82CC /* SpaceView.swift */,
 				BEE77797327FB6733CD5115B /* Walk.swift */,
 				A0808919F8E8259761A18702 /* WalkSheets.swift */,
 			);
@@ -337,17 +355,22 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0B716FE9956049947D901A52 /* ATAuth.swift in Sources */,
+				7B15A92FA828095C34131F8F /* ATAuthBrowser.swift in Sources */,
+				0A5512525EB3E96C2E1B1E24 /* ATAuthOAuth.swift in Sources */,
 				6BF6776BC806AD472BBDFA3C /* AnswerDock.swift in Sources */,
 				24222574096866CF0987F137 /* Capture.swift in Sources */,
 				26C4013EE231822380D864F3 /* HexSpeech.swift in Sources */,
+				FC5814F38029032C6228A80B /* Keychain.swift in Sources */,
 				42D7F7DD9C92947E71503C9F /* Lagoon.swift in Sources */,
 				0C5D08D491F370B16DBECEDB /* LatentMemoryApp.swift in Sources */,
 				E7A2A1EA691C2C454204E6CF /* Ledger.swift in Sources */,
 				B08FE8A4B927AD46B63F2E24 /* Library.swift in Sources */,
-				A6F632CF9F806CD863CB9BD8 /* MacSync.swift in Sources */,
-				FE0AD8281BC42DC9ED6C755A /* Pairing.swift in Sources */,
 				670AE5E3AC7A6CDA13A49660 /* Recording.swift in Sources */,
 				84FB97528A6D9035D9EC6864 /* ReviewView.swift in Sources */,
+				F0A721284B45750B6224CBD0 /* SimulatorSpeech.swift in Sources */,
+				B00A109669F424E0C5DFC85B /* Space.swift in Sources */,
+				80076F1EA264CF9E03676AD3 /* SpaceView.swift in Sources */,
 				8D1F1C1A263186062E05764F /* VoiceRecorder.swift in Sources */,
 				161CF2C9C97D91C4C29A4CCA /* Walk.swift in Sources */,
 				88CC50F3AC3CC5377CE3BB1A /* WalkSheets.swift in Sources */,
@@ -367,6 +390,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				46EE4C4D0A9A889252A3D830 /* ATOAuthTests.swift in Sources */,
 				9E0415CDA2E1EC440ADC6F9B /* DeviceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -397,7 +421,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.walktests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.space.walktests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = LatentMemory;
@@ -415,7 +439,7 @@
 					"@executable_path/Frameworks",
 				);
 				OTHER_LDFLAGS = "$(inherited) $(DERIVED_FILE_DIR)/libRecall.a";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.space;
 				PRODUCT_NAME = LatentMemory;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -494,7 +518,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.walktests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.space.walktests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = LatentMemory;
@@ -511,7 +535,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.devicetests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.space.devicetests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LatentMemory.app/LatentMemory";
@@ -529,7 +553,7 @@
 					"@executable_path/Frameworks",
 				);
 				OTHER_LDFLAGS = "$(inherited) $(DERIVED_FILE_DIR)/libRecall.a";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.space;
 				PRODUCT_NAME = LatentMemory;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -615,7 +639,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.devicetests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.texoport.latentmemory.space.devicetests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LatentMemory.app/LatentMemory";

@@ -20,13 +20,10 @@ struct LatentMemoryApp: App {
             let file = FileManager.default.temporaryDirectory.appending(path: "local-pair")
             defer { try? FileManager.default.removeItem(at: file) }
             let loopback = "http://127.0.0.1:8787"
-            if store.server.isEmpty || store.server == loopback {
-                do {
-                    let key = try String(contentsOf: file, encoding: .utf8)
-                    try store.configure(server: loopback, token: key)
-                    model.restore()
-                } catch { model.warning = error.localizedDescription }
-            }
+            do {
+                let key = try String(contentsOf: file, encoding: .utf8)
+                try store.configureSpeech(server: loopback, token: key)
+            } catch { model.warning = error.localizedDescription }
         }
         #endif
         _walk = State(initialValue: model)

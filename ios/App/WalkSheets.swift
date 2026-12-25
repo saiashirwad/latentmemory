@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct SheetTitle: View {
+struct SheetTitle: View {
     let text: String
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -94,7 +94,7 @@ struct QuestionList: View {
             }
             VStack(spacing: 0) {
                 utility("Answer history", "clock.arrow.circlepath", store.recordings.count) { sheet = .history }
-                utility("Sync with Mac", "arrow.triangle.2.circlepath", store.pendingCount) { sheet = .sync }
+                utility("Personal Space", "arrow.triangle.2.circlepath", store.pendingCount) { sheet = .sync }
                 #if !targetEnvironment(simulator)
                 utility(preparing ? "Cancel speech setup" : "Prepare offline speech", "waveform") {
                     sheet = nil
@@ -144,14 +144,14 @@ struct WalkSummary: View {
                     if reviewing {
                         Prompt(text: answers.count == 1 ? "One answer" : "\(answers.count) answers")
                         Text(walk.shelf.sample ? "Demo answers stay on this iPhone." :
-                            "Ending the walk sends your answers to your Mac.")
+                            "End the walk to sync your answers to your Space.")
                             .foregroundStyle(Color.mist)
                     } else if answers.isEmpty {
                         Prompt(text: walk.available.isEmpty ? "No questions yet" : "Saved for later")
                     } else {
-                        Prompt(text: waiting || walk.shelf.sample ? "On this iPhone" : "Synced to Mac")
+                        Prompt(text: waiting || walk.shelf.sample ? "On this iPhone" : "Synced to Space")
                         if waiting {
-                            Text(store.uploadProblem ?? "Syncs when your Mac reconnects.").foregroundStyle(Color.mist)
+                            Text(store.uploadProblem ?? "Syncs when you’re back online.").foregroundStyle(Color.mist)
                         }
                     }
                     ForEach(answers) { attempt in
