@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
+import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -29,16 +30,30 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
   const {value: path} = await createInterface({input: server.stdout})[Symbol.asyncIterator]().next()
   assert.ok(path)
   const {identifier, did, plcDirectoryUrl, consentURL, service} = JSON.parse(readFileSync(path, 'utf8'))
-  const resolver = {allowHttp: true, plcDirectoryUrl, handleResolver: {resolve: async () => did}}
+  const other = await fetch(service + '/xrpc/com.atproto.server.createAccount', {
+    method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({handle: 'walkersecond.test', email: 'other@example.org', password: randomUUID()}),
+  })
+  assert.equal(other.status, 200)
+  const {did: otherDid} = await other.json()
+  const resolver = {allowHttp: true, plcDirectoryUrl, handleResolver: {
+    resolve: async (handle: string) => handle === 'walkersecond.test' ? otherDid : did,
+  }}
+  async function approveWalker(url: URL) {
+    const result = await fetch(consentURL, {method: 'POST', body: JSON.stringify({url}), redirect: 'error'})
+    assert.equal(result.status, 200)
+    const {redirect} = await result.json()
+    assert.equal(new URL(redirect).origin, 'http://127.0.0.1:48137')
+    await fetch(redirect, {redirect: 'error'})
+  }
   {
     await using auth = oauth(home, resolver)
-    const session = await auth.login(identifier, async url => {
-      const result = await fetch(consentURL, {method: 'POST', body: JSON.stringify({url}), redirect: 'error'})
-      assert.equal(result.status, 200)
-      const {redirect} = await result.json()
-      assert.equal(new URL(redirect).origin, 'http://127.0.0.1:48137')
-      assert.equal((await fetch(redirect, {redirect: 'error'})).status, 200)
-    })
+    // The same PDS issues both identities. The consent browser always
+    // selects walker.test, regardless of the requested login hint.
+    await assert.rejects(auth.login('walkersecond.test', approveWalker), /Approve the same account/)
+    assert.equal(auth.active(), undefined)
+    assert.equal(existsSync(join(home, 'session.json')), false)
+    const session = await auth.login(identifier, approveWalker)
     assert.equal(session.did, did)
     assert.equal(statSync(join(home, 'session.json')).mode & 0o777, 0o600)
     const {open, dispatch} = space(session)

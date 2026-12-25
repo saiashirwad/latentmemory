@@ -68,6 +68,9 @@ export function oauth(home = authHome, resolver: Resolver = {}) {
   const active = () => read()?.tokenSet.sub
   const remove = () => rmSync(file, {force: true})
   const states = new Map<string, NodeSavedState>()
+  // An issuer can return a different account than the login hint. The SDK
+  // persists credentials inside callback(), before its promise resolves.
+  let loginDid: string | undefined
   const client = new NodeOAuthClient({
     ...resolver,
     clientMetadata: {
@@ -81,10 +84,14 @@ export function oauth(home = authHome, resolver: Resolver = {}) {
     },
     sessionStore: {
       get(did) {
+        if (loginDid && did !== loginDid) return
         const session = read()
         if (session?.tokenSet.sub === did) return session
       },
       set(did, session) {
+        if (session.tokenSet.sub !== did || (loginDid && did !== loginDid)) {
+          throw new InputError('The account approved in the browser differs from the requested AT handle.')
+        }
         const current = active()
         if (current && current !== did) throw new InputError('Run lm-at logout before changing accounts.')
         const temp = file + '.' + randomUUID()
@@ -93,7 +100,7 @@ export function oauth(home = authHome, resolver: Resolver = {}) {
           renameSync(temp, file)
         } finally { rmSync(temp, {force: true}) }
       },
-      del(did) { if (active() === did) remove() },
+      del(did) { if ((!loginDid || did === loginDid) && active() === did) remove() },
     },
     // A CLI and a long-running MCP process must not rotate a refresh token twice.
     async requestLock(_, run) {
@@ -117,6 +124,8 @@ export function oauth(home = authHome, resolver: Resolver = {}) {
     async login(handle: string, openBrowser: (url: URL) => void | Promise<void> = browser) {
       if (!isValidHandle(handle)) throw new InputError('Use an AT handle, for example alice.bsky.social.')
       if (active()) throw new InputError('Run lm-at logout before signing in again.')
+      const signal = AbortSignal.timeout(30_000)
+      const {did} = await client.identityResolver.resolve(handle, {signal})
       const result = Promise.withResolvers<OAuthSession>()
       let accepting = true
       await using server = createServer(async (req, res) => {
@@ -131,16 +140,17 @@ export function oauth(home = authHome, resolver: Resolver = {}) {
         res.setHeader('Content-Type', 'text/plain; charset=utf-8')
         res.setHeader('Referrer-Policy', 'no-referrer')
         try {
+          loginDid = did
           const {session} = await client.callback(url.searchParams)
           res.end('Connected to Latent Memory. You can close this tab.')
           result.resolve(session)
         } catch {
           res.writeHead(400).end('Sign-in failed. Try again from the terminal.')
-          result.reject(new InputError('AT sign-in failed.'))
-        }
+          result.reject(new InputError('AT sign-in failed. Approve the same account you requested.'))
+        } finally { loginDid = undefined }
       }).listen(port, '127.0.0.1')
       await once(server, 'listening')
-      const url = await client.authorize(handle, {scope, signal: AbortSignal.timeout(30_000)})
+      const url = await client.authorize(did, {scope, signal})
       void Promise.resolve(openBrowser(url)).catch(result.reject)
       const timeout = setTimeout(() => result.reject(new InputError('Sign-in timed out.')), 180_000)
       try { return await result.promise } finally { clearTimeout(timeout) }
