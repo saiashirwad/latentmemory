@@ -55,7 +55,7 @@ test('phone auth, notebook selection, exact retry and conflict preservation', as
     notebooks: [{name: notebook, count: 1}, {name: 'Inbox', count: 1}],
   })
   assert.equal((await request('cards')).status, 400)
-  assert.deepEqual(await (await request('cards?notebook=' + encodeURIComponent(notebook))).json(), {cards: [card]})
+  assert.deepEqual(await (await request('cards?notebook=' + encodeURIComponent(notebook))).json(), {cards: [{...card, context: ''}]})
 
   const attempt = {...answer, cardId: card.id}
   assert.equal((await request('attempts', attempt, '')).status, 401)

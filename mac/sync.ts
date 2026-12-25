@@ -71,7 +71,7 @@ export function syncServer(store: Store, token: string, speech: Speech = null) {
         case 'GET /v1/cards': {
           const notebook = url.searchParams.get('notebook')
           if (!notebook) throw new InputError('Choose a notebook')
-          return respond(200, {cards: store.find({notebook})})
+          return respond(200, {cards: store.cardsForSync(notebook)})
         }
         case 'POST /v1/simulator/speech':
           if (!speech) return respond(404, {error: 'Unknown endpoint'})

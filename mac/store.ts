@@ -66,6 +66,13 @@ export function openStore(path: string) {
     notebooks: () => db.prepare(`
       SELECT notebook AS name, count(*) AS count FROM cards GROUP BY notebook ORDER BY notebook
     `).all(),
+    // The phone gets presentation content only. A recall card’s context
+    // can contain the solution or the agent’s private grading notes.
+    cardsForSync(notebook: string) {
+      return db.prepare(`
+        SELECT id, notebook, prompt, '' AS context, createdAt FROM cards WHERE notebook = ? ORDER BY rowid
+      `).all(notebook)
+    },
     find({notebook, query = '', limit, offset = 0}: Search = {}) {
       const cards = notebook == null
         ? db.prepare('SELECT * FROM cards ORDER BY rowid').all()
