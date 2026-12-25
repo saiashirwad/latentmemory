@@ -31,10 +31,28 @@ import Foundation
             }
             guard try Data(contentsOf: url) == original else { throw Failure.recordingModified }
         }
+
+        // Resume into a new file, as the iPhone does after an interruption.
+        let first = try Data(contentsOf: answer)
+        let second = try Data(contentsOf: pause)
+        let scratch = try await Recording.withAudio([answer, pause]) { input in
+            let total = (Recording.duration(answer) ?? 0) + (Recording.duration(pause) ?? 0)
+            guard let duration = Recording.duration(input), abs(duration - total) < 0.001 else {
+                throw Failure.missingPause
+            }
+            let words = try await HexSpeech.transcribe(url: input).lowercased()
+            print(words)
+            guard let fox = words.range(of: "fox"), let bike = words.range(of: "bicycle"),
+                  fox.lowerBound < bike.lowerBound else { throw Failure.missingWords }
+            return input
+        }
+        guard !FileManager.default.fileExists(atPath: scratch.path),
+              try Data(contentsOf: answer) == first,
+              try Data(contentsOf: pause) == second else { throw Failure.recordingModified }
     }
 
     enum Failure: Error { case missingPause, missingWords, recordingModified }
 }
 SWIFT
-xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx26.0" HexSpeech.swift "$work/Probe.swift" -o "$work/probe"
+xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx26.0" HexSpeech.swift Recording.swift "$work/Probe.swift" -o "$work/probe"
 "$work/probe" "$work" -AppleLanguages '(en-US)'
