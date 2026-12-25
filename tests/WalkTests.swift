@@ -2,6 +2,22 @@ import XCTest
 
 final class WalkTests: XCTestCase {
     @MainActor
+    func testInvitation() throws {
+        guard let link = ProcessInfo.processInfo.environment["LM_FIXTURE_LINK"], let url = URL(string: link) else {
+            throw XCTSkip("Use the simulator fixture.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WALK_TEST"] = UUID().uuidString
+        app.launch()
+        app.open(url)
+        XCTAssertTrue(app.buttons["Connect to Mac"].waitForExistence(timeout: 8))
+        app.buttons["Connect to Mac"].tap()
+        XCTAssertTrue(app.buttons["Sync now"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.switches.containing(NSPredicate(format: "label CONTAINS 'Selected'")).firstMatch.exists)
+    }
+
+    @MainActor
     func testResumeAfterTermination() {
         continueAfterFailure = false
         let app = XCUIApplication()

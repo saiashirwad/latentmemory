@@ -78,21 +78,28 @@ final class DeviceTests: XCTestCase {
     @MainActor
     func testKeychainToMac() async throws {
         let env = ProcessInfo.processInfo.environment
-        guard let url = env["LM_FIXTURE_URL"], let token = env["LM_FIXTURE_TOKEN"] else {
+        guard let image = env["LM_FIXTURE_QR"], let data = Data(base64Encoded: image) else {
             throw XCTSkip("Run node tests/simulator.mjs for the Mac loopback fixture.")
         }
         let store = WalkStore(directory: directory)
-        try store.configure(server: url, token: token)
-        let books = try await store.notebooks()
+        let link = try MacInvitation.readQR(data)
+        let invitation = try MacInvitation(link)
+        let books = try await store.pair(invitation)
         XCTAssertEqual(books.count, 2)
-        try await store.download(["Selected"])
+        do {
+            _ = try await store.pair(invitation)
+            XCTFail("The same code must never pair twice")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("expired")) }
+        _ = try await store.sync(["Selected"])
         XCTAssertEqual(store.cards.count, 1)
         let walk = Walk(store: store)
         walk.edit("This came from Simulator.")
         walk.advance(saving: true)
         XCTAssertEqual(store.pendingCount, 1)
         let reopened = WalkStore(directory: directory)
-        let sent = try await reopened.upload()
+        XCTAssertEqual(reopened.subscriptions, ["Selected"])
+        XCTAssertNotNil(reopened.lastSync)
+        let sent = try await reopened.sync(reopened.subscriptions)
         XCTAssertEqual(sent, 1)
         let repeated = try await reopened.upload()
         XCTAssertEqual(repeated, 0)
