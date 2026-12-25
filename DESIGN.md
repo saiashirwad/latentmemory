@@ -1,6 +1,6 @@
 # Questions for a walk
 
-*Product proposal. The current app supports recall, local drafts, sync and agent review. The session handoff below is the design we're exploring.*
+*The iPhone stores the walk. The Mac routes each answer to its original conversation when the agent asks for it.*
 
 **Usually I prompt my coding agent. Here, it prompts me.**
 
@@ -30,7 +30,7 @@ When I start talking, keep the words and my reading position still. Stop is the 
 
 **End walk** releases the answers together. Until then, I can revise them on the phone. If the Mac is unreachable, the phone keeps the walk and retries later. This costs the agent some waiting time. It gives me room to contradict myself before the agent draws conclusions.
 
-Each reply goes back to its own question and session. Preserve the question as asked, the original words, and stable identifiers across retries. A session should see only its own replies. Distinguish saved on the phone, received on the Mac, and read by an agent. If the original session is gone, keep the answer available in the local library.
+Each reply goes back to its own question and session. Preserve the question as asked, the original words, and stable identifiers across retries. A session should see only its own replies. Distinguish saved on the phone, received on the Mac, and read by an agent. If the original session is gone, the answer remains in the local library. Thread IDs filter agent requests. They do not restrict file access inside your account.
 
 > Wait until I end the walk. And if I say “maybe”, leave it open.
 

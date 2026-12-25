@@ -8,7 +8,7 @@ Your agent turns the idea you picked into a question. Take it outside, think out
 
 Latent Memory is free. You can answer offline and sync your transcripts to a folder you own.
 
-[Read the proposal for taking open questions from coding sessions on a walk.](DESIGN.md)
+[See how deferred questions return to the coding session that asked.](DESIGN.md)
 
 ## Pair your iPhone
 
@@ -19,7 +19,7 @@ On a Mac with Blood 0.0.19, Node 26, npm and Xcode, connect both devices to the 
 ./lm iphone
 ```
 
-**Scan the QR code** with iPhone Camera or open **Sync with Mac → Scan Mac QR code** in the app. Confirm the address, choose notebooks and tap **Sync now**. You can also pick a picture of the QR code or paste an invitation. Each code works once for five minutes. Once the app is installed, use `lm pair` for a new code. No cable is needed for sync.
+**Scan the QR code** with iPhone Camera or tap the project name, then **Sync with Mac → Scan Mac QR code** in the app. Confirm the address, choose notebooks and tap **Sync now**. You can also pick a picture of the QR code or paste an invitation. Each code works once for five minutes. Once the app is installed, use `lm pair` for a new code. No cable is needed for sync.
 
 **Prefer an agent to handle it?** Ask it to follow the [Mac setup guide](mac/README.md), set up a local Git library and register the MCP server. It can open the code directly on your Mac. If your library is empty, choose a question with the agent and tap **Refresh list** on the phone.
 
@@ -30,14 +30,19 @@ On a Mac with Blood 0.0.19, Node 26, npm and Xcode, connect both devices to the 
 Three sample Rust questions are available immediately. They are separate from your notebooks. Demo answers are only visible on the phone.
 
 1. On a physical iPhone, open the notebook menu and choose **Prepare offline speech** while online. This checks for and, if necessary, downloads Apple’s language assets. Try a recording before going offline.
-2. Tap **Record answer**, talk, then stop. Replay or edit the transcript. **Save answer** commits the text to SQLite and removes the recording. You can also type, skip the question, or end the walk from the notebook menu. There’s no rating step.
-3. If speech recognition fails, choose **Keep for later**. The audio stays on the phone. Open **Answer history** to replay and retry. For a manual transcript, type what you heard and use **Remove** → **Delete audio and keep text** before saving.
-4. Before a walk, tap **Sync now** to refresh selected notebooks. Afterward, tap it to send saved answers. Keep the Mac awake for sync. You can review and save answers offline.
+2. Tap the microphone and talk. The rings respond to your voice. Silence keeps the clock running. After an interruption choose **Resume** or **Review**.
+3. Stop to edit the transcript. The microphone with a plus adds a thought. The checkmark saves text locally and removes audio. To revise an earlier answer, open **Review walk** and tap the answer.
+4. If transcription fails, choose **Keep for later**. Find the clip under the project menu in **Answer history** after ending the walk. You can also type and remove the audio.
+5. **End walk** releases the whole walk. While the app is open it retries if the Mac is offline. Use **Sync now** to refresh the notebooks and read receipts. No transcript is sent for a walk still in progress.
+
+To add a question from another conversation, tap the project name and choose a question. Demo answers stay in separate walks. For a one-off coding decision, **Where we left off** shows what you said and what the agent needs to know. A recall card never displays its evaluation notes.
 
 ## Work with an agent
 
-`lm mcp-config` prints the local stdio configuration. The [same six operations](mac/README.md#agent-tools) are available through the CLI even when the sync service is stopped. Try asking an agent one of these questions.
+`lm mcp-config` prints the local stdio configuration. The [same nine operations](mac/README.md#agent-tools) are available through the CLI even when the sync service is stopped. Try asking an agent one of these questions.
 
+- “Keep building the recorder. Leave anything that needs my judgment for my walk.”
+- “Read the replies for this conversation. Which decisions are still open?”
 - “Is there already a question about Rust Pin? If not, propose one that tests the reason for the guarantee.”
 - “Save the second wording. Include our self-referential example in the context.”
 - “Review my latest walk. Compare each answer with my previous explanations. Quote the evidence, flag possible transcription errors and save your feedback.”
@@ -48,7 +53,7 @@ Only the agent sees evaluation context during review. Assessments append to atte
 
 - **Blood** selects up to ten questions, alternating unseen and least recently attempted prompts. It determines which actions are available during capture. The Xcode build compiles a native static library and uses Blood’s generated C header for Swift.
 - **SwiftUI** hosts the iPhone interface. [Hex’s MIT-licensed iOS code](https://github.com/anomalyco/hex/tree/dc93eb5d5ed7316f13b5bd486a74bc6b70589949/ios) was adapted for microphone capture, local Apple Speech analysis and segment joining. The separate Hex app and keyboard aren’t needed. This build omits Parakeet.
-- **SQLite on the phone** stores downloaded cards, the current draft, deferred recordings and attempts. Each answer has a stable ID. Saving commits the attempt and removes the draft in one transaction. The outbox marks an attempt sent only after the Mac acknowledges the same ID.
+- **SQLite on the phone** stores downloaded cards, the current draft, deferred recordings and attempts. Each answer has a stable ID. Saving stages the answer and advances the draft in one transaction. The outbox clears a released walk only after the Mac acknowledges every ID.
 - **Node and SQLite on the Mac** accept identical retries and reject rewrites. `~/Library/Application Support/LatentMemory` contains the database, token and service log. To remove the login service without deleting data, run `lm uninstall`.
 
 ## Build and verify
