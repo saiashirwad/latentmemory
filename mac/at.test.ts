@@ -84,7 +84,12 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     const output = cli(['mcp'], messages.map(m => JSON.stringify({jsonrpc: '2.0', ...m}) + '\n').join(''))
     const replies = output.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id)
     assert.equal(replies[0].result.serverInfo.name, 'latentmemory-at')
+    assert.match(replies[0].result.instructions, /personal AT server can read all text/)
     assert.equal(replies[1].result.tools.length, 9)
+    for (const tool of replies[1].result.tools) {
+      assert.equal(tool.annotations.openWorldHint, true)
+      assert.match(tool.description, /^Personal AT Space/)
+    }
     assert.equal(replies[2].result.structuredContent.prompt, 'MCP test?')
     assert.equal(JSON.parse(cli(['find', '--query', 'MCP']))[0].id, replies[2].result.structuredContent.id)
     assert.equal((await Effect.runPromise(dispatch('Find', {})) as object[]).length, 2)

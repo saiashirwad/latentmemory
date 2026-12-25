@@ -90,10 +90,19 @@ export function runMCP(store: Store) {
   return serveAgent('latentmemory', (command, args) => invoke(store, command, args))
 }
 
-export function serveAgent(name: string,
+export function serveAgent(name: 'latentmemory' | 'latentmemory-at',
   dispatch: (command: string, args: unknown) => ReturnType<typeof invoke>) {
+  const hosted = name === 'latentmemory-at'
+  const guide = hosted
+    ? 'Use these tools only when the user selects AT Protocol. Their personal AT server can read all text you save, including evaluation notes.\n\n' + instructions
+    : instructions
+  const tools = commands.map(({tool}) => hosted ? new McpSchema.Tool({
+    ...tool,
+    description: 'Personal AT Space. ' + tool.description,
+    annotations: {...tool.annotations, openWorldHint: true},
+  }) : tool)
   const registrations = McpServer.toolSource({
-    list: Effect.succeed(commands.map(entry => entry.tool)),
+    list: Effect.succeed(tools),
     owns: name => commands.some(entry => entry.tool.name === name),
     call: (name, args) => {
       const action = commands.find(entry => entry.tool.name === name)
@@ -107,7 +116,7 @@ export function serveAgent(name: string,
     },
   })
   return McpServer.runStdio({
-    name, version: '0.3.0', instructions, registrations,
+    name, version: '0.3.0', instructions: guide, registrations,
     protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18,
       McpProtocol.v2025_03_26, McpProtocol.v2024_11_05],
     onStdinEnd: 'drain', maxBufferSize: 4 * 1024 * 1024,

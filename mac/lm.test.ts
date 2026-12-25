@@ -117,6 +117,7 @@ test('stdio MCP handshake and capture-to-feedback workflow against the same SQLi
   const [list, created, invalid] = mcp(
     {method: 'tools/list'}, call('add_card', {prompt: 'What is Pin?'}), call('add_card', {prompt: 42}),
   )
+  for (const tool of list.tools) assert.equal(tool.annotations.openWorldHint, false)
   assert.deepEqual(list.tools.map((tool: {name: string}) => tool.name).sort(), [
     'add_card', 'ask_on_walk', 'assess_attempt', 'find_cards', 'list_notebooks', 'list_sessions',
     'mark_reply_read', 'resolve_question', 'review_attempts',
