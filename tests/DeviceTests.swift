@@ -52,13 +52,13 @@ final class DeviceTests: XCTestCase {
         guard let address = env["LM_FIXTURE_URL"], let token = env["LM_FIXTURE_TOKEN"] else {
             throw XCTSkip("Run node tests/simulator.mjs for the local speech host.")
         }
-        try store.configure(server: address, token: token)
+        try store.configureSpeech(server: address, token: token)
         #endif
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "answer", withExtension: "caf"))
         let file = try store.newRecordingURL()
         try FileManager.default.copyItem(at: source, to: file)
         try store.saveDraft(Draft(cardId: Card.samples[0].id, sessionId: "speech", recordingURL: file))
-        let walk = Walk(store: WalkStore(demoCards: Card.samples, directory: directory))
+        let walk = Walk(store: store)
         XCTAssertTrue(walk.controls.retry)
         await walk.transcribe()
         if walk.controls.retry {
@@ -79,51 +79,107 @@ final class DeviceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private struct TestUser: Decodable {
+        let service, identifier, password, did: String
+    }
+
     @MainActor
-    func testKeychainToMac() async throws {
+    func testPersonalSpaceRoundTrip() async throws {
         let env = ProcessInfo.processInfo.environment
-        guard let image = env["LM_FIXTURE_QR"], let data = Data(base64Encoded: image) else {
-            throw XCTSkip("Run node tests/simulator.mjs for the Mac loopback fixture.")
+        guard let fixture = env["LM_AT_FIXTURE_JSON"] else {
+            throw XCTSkip("Run node tests/simulator.mjs for the reference PDS.")
         }
-        let store = WalkStore(directory: directory)
-        let link = try MacInvitation.readQR(data)
-        let invitation = try MacInvitation(link)
-        let books = try await store.pair(invitation)
-        XCTAssertEqual(books.count, 2)
-        do {
-            _ = try await store.pair(invitation)
-            XCTFail("The same code must never pair twice")
-        } catch { XCTAssertTrue(error.localizedDescription.contains("expired")) }
-        _ = try await store.sync(["Selected"])
-        XCTAssertEqual(store.cards.count, 1)
+        let user = try JSONDecoder().decode(TestUser.self, from: Data(fixture.utf8))
+        let auth = try await ATAuth.fixture(service: user.service, identifier: user.identifier, password: user.password)
+        defer { try? ATAuth.forget(did: auth.did) }
+        XCTAssertEqual(auth.did, user.did)
+        let store = WalkStore(demoCards: Card.samples, directory: directory)
+        let demo = Walk(store: store)
+        demo.edit("This stays on the phone.")
+        demo.advance(saving: true)
+        demo.finish()
+        try await store.connect(auth)
         let answer = try XCTUnwrap(env["LM_FIXTURE_ANSWER"])
         let walk = Walk(store: store)
-        XCTAssertEqual(walk.card?.prompt, try XCTUnwrap(env["LM_FIXTURE_PROMPT"]))
+        let recall = try XCTUnwrap(store.cards.first { $0.notebook == "Selected" })
+        XCTAssertEqual(recall.prompt, try XCTUnwrap(env["LM_FIXTURE_PROMPT"]))
+        XCTAssertEqual(walk.card?.reason, "Should I take notes or start building?")
+        walk.edit("Use the phone on a walk.")
+        walk.advance(saving: true)
+        walk.choose(recall)
         walk.edit(answer)
-        let restored = Walk(store: WalkStore(directory: directory))
-        XCTAssertEqual(restored.draft?.text, answer)
-        restored.advance(saving: true)
-        XCTAssertEqual(restored.store.pendingCount, 0)
-        let midWalk = try await restored.store.upload()
-        XCTAssertEqual(midWalk, 0)
-        let submitted = try XCTUnwrap(restored.held.first)
-        try restored.store.revise(submitted.id, text: "A temporary revision")
-        let review = Walk(store: WalkStore(directory: directory))
-        XCTAssertEqual(review.held.first?.transcript, "A temporary revision")
-        try review.store.revise(submitted.id, text: answer)
+        let resumed = Walk(store: WalkStore(demoCards: Card.samples, directory: directory))
+        XCTAssertEqual(resumed.draft?.text, answer)
+        resumed.advance(saving: true)
+        XCTAssertEqual(resumed.held.count, 2)
+        try await resumed.store.sync()
+        let space = PersonalSpace(auth: auth)
+        let before = try await space.snapshot()
+        XCTAssertTrue(before.attempts.isEmpty)
+        let first = try XCTUnwrap(resumed.held.first)
+        try resumed.store.revise(first.id, text: "Take notes. Wait before building.")
+        let review = Walk(store: WalkStore(demoCards: Card.samples, directory: directory))
+        XCTAssertEqual(review.held.first?.transcript, "Take notes. Wait before building.")
         review.finish()
-        XCTAssertEqual(review.store.pendingCount, 1)
-        XCTAssertThrowsError(try review.store.revise(submitted.id, text: "Too late"))
-        let reopened = WalkStore(directory: directory)
-        XCTAssertEqual(reopened.attempts.first?.transcript, answer)
-        XCTAssertEqual(reopened.subscriptions, ["Selected"])
-        XCTAssertNotNil(reopened.lastSync)
-        let sent = try await reopened.sync(reopened.subscriptions)
-        XCTAssertEqual(sent, 1)
-        let repeated = try await reopened.upload()
-        XCTAssertEqual(repeated, 0)
+        XCTAssertEqual(review.store.pendingCount, 2)
+        XCTAssertThrowsError(try review.store.signOut())
+        XCTAssertThrowsError(try review.store.revise(first.id, text: "Too late"))
+        let reopened = WalkStore(demoCards: Card.samples, directory: directory)
+        let batch = reopened.attempts.filter { reopened.isPending($0) }
+        // Simulate a connection dropping between the server commit and ACK.
+        try await space.sendWalk(batch)
+        try await reopened.sync()
         XCTAssertEqual(reopened.pendingCount, 0)
-        XCTAssertEqual(reopened.attempts.count, 1)
+        XCTAssertEqual(reopened.attempts.count, 3)
+        let collision = Attempt(id: first.id, sessionId: first.sessionId, cardId: first.cardId,
+                                transcript: "Do not replace.", createdAt: first.createdAt)
+        do {
+            try await space.sendWalk([collision])
+            XCTFail("A different walk at the same key must not be accepted.")
+        } catch let error as WalkError { XCTAssertTrue(error.message.contains("different walk")) }
+        let fresh = WalkStore(directory: directory.appending(path: "fresh"))
+        try await fresh.connect(auth)
+        XCTAssertEqual(fresh.attempts, batch)
+        XCTAssertEqual(fresh.cards.first(where: { $0.id == first.cardId })?.resolved, true)
+        XCTAssertEqual(fresh.attempts.last?.transcript, answer)
+        try fresh.signOut()
+        XCTAssertTrue(fresh.attempts.isEmpty)
+        XCTAssertThrowsError(try ATAuth.restore(did: user.did))
+    }
+    #endif
+
+    func testSpaceProjectionAndVisibility() throws {
+        let id = UUID().uuidString
+        let answer = Attempt(id: "a", sessionId: id, cardId: "q", transcript: "A tentative yes.", createdAt: "2026-12-01T00:00:00Z")
+        let sample = Attempt(id: "demo", sessionId: id, cardId: "demo-pin", transcript: "Never.", createdAt: "")
+        XCTAssertThrowsError(try PersonalSpace.Batch([sample]))
+        var large = Draft(cardId: "q", sessionId: id)
+        large.text = String(repeating: "x", count: 1_000_000)
+        XCTAssertThrowsError(try PersonalSpace.Batch([Attempt(id: "b", sessionId: id, cardId: "q", transcript: large.text, createdAt: "")]))
+        func record(_ kind: String, _ id: String, _ fields: [String: Any]) throws -> SpaceRecord {
+            var value = fields
+            value["$type"] = PersonalSpace.collection
+            value["kind"] = kind
+            value["id"] = id
+            let data = try JSONSerialization.data(withJSONObject: [
+                "collection": PersonalSpace.collection, "rkey": kind + "-" + id, "value": value
+            ])
+            return try JSONDecoder().decode(SpaceRecord.self, from: data)
+        }
+        let question = ["threadId": "d", "prompt": "Now?", "createdAt": "", "notebook": "Build"]
+        let source = try record("questions", "q", question)
+        let other = try record("questions", "q2", question)
+        let answers = try JSONSerialization.jsonObject(with: JSONEncoder().encode([answer]))
+        let walk = try record("walks", id, ["attempts": answers])
+        let receipt = try record("receipts", "a", ["createdAt": "today"])
+        let close = try record("resolutions", "q2", ["attemptId": "a"])
+        let result = try SpaceSnapshot([receipt, close, other, walk, source])
+        XCTAssertTrue(result.cards.allSatisfy { $0.resolved == true })
+        XCTAssertEqual(result.cards.first { $0.id == "q" }?.readAt, "today")
+        XCTAssertThrowsError(try SpaceSnapshot([walk]))
+        XCTAssertThrowsError(try SpaceSnapshot([walk, source, source]))
+        XCTAssertThrowsError(try SpaceSnapshot([source, walk, close]))
     }
 }
 

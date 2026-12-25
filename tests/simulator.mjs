@@ -1,31 +1,26 @@
-// Run with a simulator UDID. No personal notebooks or credentials are used.
+// Everything except the simulator is disposable, including the PLC and PDS.
 import assert from 'node:assert/strict'
-import {execFile, execFileSync, spawn} from 'node:child_process'
+import {execFileSync, spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync} from 'node:fs'
+import {chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync} from 'node:fs'
 import {resolve} from 'node:path'
-import {promisify} from 'node:util'
 import {tmpdir} from 'node:os'
+import {createInterface} from 'node:readline'
 import {openStore} from '../mac/store.ts'
 import {buildSpeechHost, simulatorSpeech} from '../mac/simulator.ts'
-import {syncServer, tailnetIP} from '../mac/sync.ts'
+import {syncServer} from '../mac/sync.ts'
 
 const simulator = process.argv[2]
-if (!simulator) throw new Error('Run node tests/simulator.ts <simulator UDID>')
+if (!simulator) throw new Error('Run node tests/simulator.mjs <simulator UDID>')
 const destination = ['-destination', 'platform=iOS Simulator,id=' + simulator]
 const derived = resolve('.build/DD')
 const products = derived + '/Build/Products'
-execFileSync('xcodebuild', ['-scheme', 'LatentMemory', '-project', 'LatentMemory.xcodeproj',
+execFileSync('xcodebuild', ['-quiet', '-scheme', 'LatentMemory', '-project', 'LatentMemory.xcodeproj',
   ...destination, '-derivedDataPath', derived, 'build-for-testing'], {stdio: 'inherit'})
-
 const source = readdirSync(products).find(name => /^LatentMemory_iphonesimulator.*\.xctestrun$/.test(name))
 const plan = products + '/RoundTrip-' + process.pid + '.xctestrun'
-copyFileSync(products + '/' + source, plan)
 const token = randomBytes(32).toString('base64url')
-const home = mkdtempSync(tmpdir() + '/lm-simulator-')
-const store = openStore(home + '/memory.sqlite')
-store.library.setup(home + '/Library', true)
 const prompt = [
   'A concert goes on sale at noon. Ten thousand people open the same seating chart at once.',
   'Two of them tap the last available seat within milliseconds of each other.',
@@ -38,56 +33,70 @@ const prompt = [
 const answer = Array.from({length: 30}, (_, i) =>
   `Request ${i + 1} — if the seat is still available, I’ll reserve it in one transaction. ` +
   'A retry must return the same reservation.').join('\n\n')
-store.add({notebook: 'Selected', prompt, context: 'Test only'})
-store.ask({notebook: 'Other', prompt: 'What should I do with a “maybe”?', threadId: 'recorder',
-  quote: 'Keep building the recorder.', reason: 'Should I take notes or start building?'})
+
 buildSpeechHost()
-const server = syncServer(store, token, simulatorSpeech)
-const tail = syncServer(store, token)
+const home = mkdtempSync(tmpdir() + '/lm-sim-')
+const store = openStore(home + '/empty.sqlite')
+const speech = syncServer(store, token, simulatorSpeech)
+const pds = spawn(process.execPath, ['tests/at-pds/serve.ts'], {
+  stdio: ['ignore', 'pipe', 'inherit'],
+  env: {...process.env, LM_TEST_PDS_PORT: '0', LM_TEST_PDS_OAUTH: '1'},
+})
 try {
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const port = server.address().port
-  const url = 'http://127.0.0.1:' + port
-  const ip = await tailnetIP()
-  let terminal
-  if (ip) {
-    tail.listen(port, ip)
-    await once(tail, 'listening')
-    terminal = (await promisify(execFile)('./lm', ['pair', '--terminal'], {
-      env: {...process.env, LM_HOME: home, LM_PORT: String(port)},
-    })).stdout
-  } else {
-    terminal = execFileSync('swift', ['mac/Pair.swift', '--terminal'], {input: store.pairing.invite(url).link})
-  }
-  const qr = execFileSync('swift', ['tests/terminal-qr.swift'], {input: terminal}).toString('base64')
-  console.log('Testing terminal QR over ' + (ip ? 'the Mac’s Tailscale address' : 'loopback'))
-  const fixture = {LM_FIXTURE_URL: url, LM_FIXTURE_TOKEN: token, LM_FIXTURE_QR: qr,
-    LM_FIXTURE_PROMPT: prompt, LM_FIXTURE_ANSWER: answer}
-  for (const [name, value] of Object.entries(fixture)) {
-    execFileSync('plutil', ['-insert', 'DeviceTests.EnvironmentVariables.' + name, '-string', value, plan])
-  }
-  execFileSync('plutil', ['-insert', 'WalkTests.EnvironmentVariables.LM_FIXTURE_LINK', '-string',
-    store.pairing.invite(url).link, plan])
+  const lines = createInterface({input: pds.stdout})
+  const {value: credentials} = await lines[Symbol.asyncIterator]().next()
+  assert.ok(credentials, 'Install the reference PDS first with npm ci --prefix tests/at-pds')
+  const fixture = JSON.parse(readFileSync(credentials, 'utf8'))
+  assert.match(fixture.service, /^http:\/\/127\.0\.0\.1:\d+$/)
+  const command = (...args) => JSON.parse(execFileSync('./lm-at', args, {
+    env: {...process.env, LM_AT_HOME: home, LM_AT_FIXTURE: credentials}, encoding: 'utf8',
+  }))
+  command('setup')
+  command('add', '--notebook', 'Selected', '--prompt', prompt, '--context', 'Test only')
+  command('ask', '--thread-id', 'recorder', '--notebook', 'Other', '--prompt', 'What should I do with a “maybe”?',
+    '--quote', 'Keep building the recorder.', '--reason', 'Should I take notes or start building?')
+  speech.listen(0, '127.0.0.1')
+  await once(speech, 'listening')
+  copyFileSync(products + '/' + source, plan)
+  chmodSync(plan, 0o600)
+  // Pass disposable credentials on stdin, never in shell arguments.
+  execFileSync('python3', ['-c', [
+    'import json, sys, plistlib',
+    'path = sys.argv[1]',
+    'with open(path,"rb") as f: plan = plistlib.load(f)',
+    'plan["DeviceTests"].setdefault("EnvironmentVariables",{}).update(json.load(sys.stdin))',
+    'with open(path,"wb") as f: plistlib.dump(plan,f)',
+  ].join('\n'), plan], {input: JSON.stringify({
+    LM_FIXTURE_URL: 'http://127.0.0.1:' + speech.address().port,
+    LM_FIXTURE_TOKEN: token, LM_FIXTURE_PROMPT: prompt, LM_FIXTURE_ANSWER: answer,
+    LM_AT_FIXTURE_JSON: JSON.stringify(fixture),
+    LM_AT_DISCOVERY: process.env.LM_AT_DISCOVERY || "0",
+  })})
   const test = spawn('xcodebuild', ['test-without-building', '-xctestrun', plan,
     '-parallel-testing-enabled', 'NO', ...destination], {stdio: 'inherit'})
-  const [exitCode] = await once(test, 'exit')
-  assert.equal(exitCode, 0, 'Xcode tests did not pass')
-  const attempts = store.review({pending: true})
+  assert.equal((await once(test, 'exit'))[0], 0, 'Simulator tests failed')
+  const attempts = command('review', '--pending')
+  const replies = command('review', '--pending', '--thread-id', 'recorder')
   assert.equal(attempts.length, 1)
+  assert.equal(replies.length, 1)
   assert.equal(attempts[0].prompt, prompt)
   assert.equal(attempts[0].transcript, answer)
-  assert.equal(attempts[0].notebook, 'Selected')
-  assert.equal(store.pairing.list().length, 2)
-  assert.ok(store.pairing.list().every(device => device.lastSeen))
-  const files = readdirSync(home + '/Library/attempts')
-  assert.equal(files.length, 1)
-  assert.equal(JSON.parse(readFileSync(home + '/Library/attempts/' + files[0], 'utf8')).transcript, answer)
-  console.log('PASS  Terminal QR, URL handoff, Keychain, selective sync, restart, one portable answer')
+  assert.equal(attempts[0].context, 'Test only')
+  assert.equal(replies[0].sessionId, attempts[0].sessionId)
+  assert.equal(replies[0].transcript, 'Take notes. Wait before building.')
+  command('mark-read', '--thread-id', 'recorder', '--attempt-id', replies[0].id)
+  command('assess', '--attempt-id', attempts[0].id, '--feedback', 'Good explanation of retries.')
+  assert.deepEqual(command('review', '--pending', '--thread-id', 'recorder'), [])
+  assert.deepEqual(command('review', '--pending'), [])
+  assert.deepEqual(store.review(), [])
+  const publicRepo = await fetch(fixture.service + '/xrpc/com.atproto.repo.listRecords?' +
+    new URLSearchParams({repo: fixture.did, collection: 'app.latentmemory.entry'}))
+  assert.deepEqual((await publicRepo.json()).records, [])
+  console.log('PASS  CLI → personal Space → iOS → one atomic walk → CLI review and receipts. Public collection empty.')
 } finally {
-  unlinkSync(plan)
-  tail.close()
-  server.close()
+  try { unlinkSync(plan) } catch {}
+  pds.kill()
+  speech.close()
   store.close()
   rmSync(home, {recursive: true, force: true})
 }

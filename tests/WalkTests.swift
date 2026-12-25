@@ -2,34 +2,6 @@ import XCTest
 
 final class WalkTests: XCTestCase {
     @MainActor
-    func testInvitation() throws {
-        guard let link = ProcessInfo.processInfo.environment["LM_FIXTURE_LINK"], let url = URL(string: link) else {
-            throw XCTSkip("Use the simulator fixture.")
-        }
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchEnvironment["WALK_TEST"] = UUID().uuidString
-        app.launch()
-        app.open(url)
-        XCTAssertTrue(app.buttons["Connect to Mac"].waitForExistence(timeout: 8))
-        app.buttons["Connect to Mac"].tap()
-        XCTAssertTrue(app.buttons["Sync now"].waitForExistence(timeout: 8))
-        let book = app.switches.containing(NSPredicate(format: "label CONTAINS 'Other'")).firstMatch
-        XCTAssertTrue(book.waitForExistence(timeout: 5))
-        book.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertEqual(book.value as? String, "1")
-        app.buttons["Sync now"].tap()
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '1 question offline'")).firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Done"].tap()
-        let context = app.buttons["Where we left off"]
-        XCTAssertTrue(context.waitForExistence(timeout: 5))
-        context.tap()
-        XCTAssertTrue(app.staticTexts["Should I take notes or start building?"].waitForExistence(timeout: 5))
-        app.buttons["Close"].tap()
-        XCTAssertTrue(context.waitForExistence(timeout: 5))
-    }
-
-    @MainActor
     func testResumeAfterTermination() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -61,7 +33,15 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["On this iPhone"].waitForExistence(timeout: 5))
         app.buttons["Start another walk"].tap()
         app.buttons["shelves"].tap()
-        app.buttons["Sync with Mac"].tap()
-        XCTAssertTrue(app.buttons["Connect to Mac"].waitForExistence(timeout: 5))
+        app.buttons["Personal Space"].tap()
+        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Sign in"].isEnabled)
+        let signIn = XCTAttachment(screenshot: app.screenshot())
+        signIn.name = "Personal Space"
+        signIn.lifetime = .keepAlways
+        add(signIn)
+        app.textFields["Account handle"].tap()
+        app.textFields["Account handle"].typeText("walker.test")
+        XCTAssertTrue(app.buttons["Sign in"].isEnabled)
     }
 }
