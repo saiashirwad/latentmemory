@@ -47,57 +47,9 @@ struct ActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).foregroundStyle(Color.ink)
+        configuration.label.font(.outfit(18, 570)).foregroundStyle(Color.ink)
             .frame(maxWidth: .infinity, minHeight: 60)
             .background(fill, in: Capsule())
             .opacity(!enabled ? 0.55 : configuration.isPressed ? 0.75 : 1)
-    }
-}
-
-/// The same hills and rising disc are used for the app icon. The landscape
-/// holds the empty space before an answer, then gives way to the transcript.
-struct NightWalk: View {
-    var body: some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            let r = min(w * 0.095, h * 0.23)
-            let moon = CGRect(x: w * 0.68 - r, y: h * 0.42 - r, width: r * 2, height: r * 2)
-            context.fill(Path(ellipseIn: moon), with: .linearGradient(
-                Gradient(colors: [.paper, .peach]), startPoint: CGPoint(x: 0, y: moon.minY),
-                endPoint: CGPoint(x: 0, y: moon.maxY)))
-            for (x, y) in [(0.09,0.28), (0.17,0.03), (0.36,0.33), (0.49,0.19),
-                           (0.59,0.02), (0.8,0.22), (0.86,0.08), (0.94,0.36)] {
-                context.fill(Path(ellipseIn: CGRect(x: w*x, y: h*y, width: 2, height: 2)), with: .color(.paper.opacity(0.68)))
-            }
-            // Contours follow two overlapping ridges.
-            for layer in 0...1 {
-                for line in 0...17 {
-                    var ridge = Path()
-                    let offset = Double(line) * 0.035
-                    ridge.move(to: CGPoint(x: 0, y: h * ((layer == 0 ? 0.75 : 0.48) + offset)))
-                    if layer == 0 {
-                        ridge.addCurve(to: CGPoint(x: w, y: h*(0.38+offset)),
-                            control1: CGPoint(x: w*0.56, y: h*(0.78+offset)),
-                            control2: CGPoint(x: w*0.54, y: h*(0.30+offset)))
-                    } else {
-                        ridge.addCurve(to: CGPoint(x: w, y: h*(0.67+offset)),
-                            control1: CGPoint(x: w*0.34, y: h*(0.30+offset)),
-                            control2: CGPoint(x: w*0.48, y: h*(1.05+offset)))
-                    }
-                    if line == 0 {
-                        var ground = ridge
-                        ground.addLine(to: CGPoint(x: w, y: h))
-                        ground.addLine(to: CGPoint(x: 0, y: h))
-                        ground.closeSubpath()
-                        context.fill(ground, with: .color(.ink))
-                    }
-                    let opacity = (layer == 0 ? 0.45 : 0.8) * (1 - Double(line) / 18)
-                    context.stroke(ridge, with: .color(.mintLeaf.opacity(opacity)), lineWidth: 0.9)
-                }
-            }
-        }
-        .mask(LinearGradient(stops: [.init(color: .white, location: 0.7), .init(color: .clear, location: 1)],
-                             startPoint: .top, endPoint: .bottom))
-        .accessibilityHidden(true)
     }
 }
