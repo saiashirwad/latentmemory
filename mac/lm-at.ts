@@ -2,7 +2,8 @@ import {resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 import {Effect} from 'effect'
 import {commands, serveAgent} from './agent.ts'
-import {authHome, fixtureAccount, oauth, type Account} from './at-auth.ts'
+import {authHome, fixtureAccount, library, oauth, type Account} from './at-auth.ts'
+import {personalSpace} from './personal-space.ts'
 import {LoginError} from './personal-oauth.ts'
 import {space, spaceAgent} from './at-space.ts'
 import {bundleId, installIPhone} from './iphone.ts'
@@ -32,7 +33,7 @@ const actions = commands.map(describe)
 function help() {
   console.log([
     'Latent Memory · personal AT Space',
-    '  lm-at login <handle>  ·  setup  ·  logout  ·  status  ·  mcp-config  ·  mcp',
+    '  lm-at login <handle>  ·  setup  ·  logout  ·  status  ·  export  ·  mcp-config  ·  mcp',
     '  lm-at iphone [--team <id>] [--device <udid>]',
     ...actions.map(({usage}) => '  lm-at ' + usage),
   ].join('\n'))
@@ -73,7 +74,7 @@ async function main() {
         new InputError('Could not install the Spaces app. Check Xcode signing and device access.'))))
     return print({installed: bundleId})
   }
-  if (!item && !['mcp', 'mcp-config', 'setup', 'status', 'login', 'logout'].includes(command)) {
+  if (!item && !['mcp', 'mcp-config', 'setup', 'export', 'status', 'login', 'logout'].includes(command)) {
     throw new InputError('Unknown command. Run lm-at --help.')
   }
   if (!item && args.length !== Number(command === 'login')) throw new InputError('Run lm-at --help for usage.')
@@ -85,6 +86,10 @@ async function main() {
   const fields = item && parse(item)
   async function run(account: Account, restore = async () => account) {
     if (command === 'mcp') return Effect.runPromise(serveAgent('latentmemory-at', spaceAgent(restore)))
+    if (command === 'export') {
+      const records = await Effect.runPromise(personalSpace(account, library).list())
+      return print({format: 'latentmemory.space.v1', owner: account.did, ...library, records})
+    }
     const {dispatch, open} = space(account)
     if (item) return print(await Effect.runPromise(dispatch(item.action.command, fields)))
     print(await Effect.runPromise(open(command === 'login' || command === 'setup')))

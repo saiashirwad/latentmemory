@@ -92,6 +92,10 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     }
     assert.equal(replies[2].result.structuredContent.prompt, 'MCP test?')
     assert.equal(JSON.parse(cli(['find', '--query', 'MCP']))[0].id, replies[2].result.structuredContent.id)
+    const copy = JSON.parse(cli(['export']))
+    assert.equal(copy.owner, did)
+    assert.equal(copy.records.length, 2)
+    assert.deepEqual(Object.keys(copy).sort(), ['collection', 'format', 'owner', 'records', 'skey', 'spaceType'])
     assert.equal((await Effect.runPromise(dispatch('Find', {})) as object[]).length, 2)
     await auth.logout()
     assert.equal(auth.active(), undefined)
