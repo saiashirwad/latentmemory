@@ -1,7 +1,16 @@
 namespace recall
 
-/// On relaunch a recording may be present even with no text. Such an answer
-/// must remain recoverable until transcription succeeds or it is discarded.
+/// has_audio means at least one clip still needs transcription. A fully
+/// transcribed draft can retain its audio for playback and accept more takes.
+@repr(C)
+@derive(Copy)
+pub struct Capture {
+    pub busy: bool
+    pub live: bool
+    pub has_audio: bool
+    pub has_text: bool
+}
+
 @repr(C)
 @derive(Copy)
 pub struct Controls {
@@ -13,45 +22,45 @@ pub struct Controls {
     pub edit: bool
 }
 
-priv fn controls(busy: bool, live: bool, has_audio: bool, has_text: bool) -> Controls {
-    let idle = !busy && !live
-    let ready = idle && !has_audio
+@export("recall_controls")
+pub fn actions(move capture: Capture) -> Controls {
+    let idle = !capture.busy && !capture.live
+    let ready = idle && !capture.has_audio
     Controls {
         record: ready
-        stop: live && !busy
-        retry: idle && has_audio
-        save: ready && has_text
-        skip: ready && !has_text
+        stop: capture.live && !capture.busy
+        retry: idle && capture.has_audio
+        save: ready && capture.has_text
+        skip: ready && !capture.has_text
         edit: idle
     }
 }
 
-@repr(C)
-@derive(Copy)
-pub struct Capture {
-    pub busy: bool
-    pub live: bool
-    pub has_audio: bool
-    pub has_text: bool
+test "a live or busy recorder cannot edit, retry or advance" {
+    for busy in [false, true] {
+        for live in [false, true] {
+            if !busy && !live { continue }
+            for audio in [false, true] {
+                for text in [false, true] {
+                    let c = actions(Capture { busy, live, has_audio: audio, has_text: text })
+                    assert !c.record && !c.retry && !c.save && !c.skip && !c.edit
+                    assert c.stop == (live && !busy)
+                }
+            }
+        }
+    }
 }
 
-@export("recall_controls")
-pub fn actions(move capture: Capture) -> Controls {
-    controls(capture.busy, capture.live, capture.has_audio, capture.has_text)
+test "untranscribed audio needs an explicit decision even after typing" {
+    for text in [false, true] {
+        let c = actions(Capture { busy: false, live: false, has_audio: true, has_text: text })
+        assert c.retry && c.edit && !c.save && !c.skip && !c.record && !c.stop
+    }
 }
 
-test "do not skip or submit a recording awaiting transcription" {
-    let c = controls(false, false, true, true)
-    assert c.retry && c.edit && !c.save && !c.skip && !c.record
-    let active = controls(false, true, true, false)
-    assert active.stop && !active.retry && !active.skip && !active.edit
-    let waiting = controls(true, false, true, true)
-    assert !waiting.retry && !waiting.record && !waiting.edit && !waiting.save
-}
-
-test "stop and continue an explanation without losing the first half" {
-    let blank = controls(false, false, false, false)
-    assert blank.skip && blank.record && !blank.save
-    let draft = controls(false, false, false, true)
-    assert !draft.skip && draft.record && draft.save
+test "start a fresh answer or add a thought" {
+    let blank = actions(Capture { busy: false, live: false, has_audio: false, has_text: false })
+    assert blank.skip && blank.record && blank.edit && !blank.save
+    let draft = actions(Capture { busy: false, live: false, has_audio: false, has_text: true })
+    assert !draft.skip && draft.record && draft.edit && draft.save
 }

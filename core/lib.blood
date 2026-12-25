@@ -10,48 +10,45 @@ pub fn limit(cards: u64) -> u64 {
     if cards < LIMIT { cards } else { LIMIT }
 }
 
-// Build the next part of the walk. Unseen and least-recently attempted
-// prompts alternate so importing a notebook cannot crowd out older material.
-// The host supplies one entry per card, 0 = unseen. Entries after the last
-// attempt before this walk have already been answered and are ineligible.
-priv fn plan(last: [u64], baseline: u64, mut output: [u64]) -> u64 {
-    let count = 0u64
-    for rank in last {
-        if rank > baseline { count += 1 }
-    }
-    let written = 0u64
-    while count < LIMIT && written < output.len() {
-        let fresh = last.len()
-        let review = last.len()
-        for i in 0..last.len() {
-            let rank = last[i]
-            if rank > baseline { continue }
-            let used = for j in 0..written {
-                if output[j] == i { break true }
-            } else { false }
-            if used { continue }
-            if rank == 0 {
-                if fresh == last.len() { fresh = i }
-            } else if review == last.len() || rank < last[review] {
-                review = i
-            }
-        }
-        let next = if review == last.len() || (fresh != last.len() && count % 2 == 0) {
-            fresh
+// Select from each group in input order. Ties keep the first index.
+priv fn next_card(last: [u64], baseline: u64, planned: [u64], prefer_fresh: bool) -> Option<u64> {
+    let fresh: Option<u64> = .None
+    let review: Option<u64> = .None
+    for i in 0..last.len() {
+        let rank = last[i]
+        if rank > baseline { continue }
+        let used = for j in planned {
+            if j == i { break true }
+        } else { false }
+        if used { continue }
+        if rank == 0 {
+            if prefer_fresh { return .Some(i) }
+            if fresh is .None { fresh = .Some(i) }
         } else {
-            review
+            if review is .Some(oldest) && last[oldest] <= rank { continue }
+            review = .Some(i)
         }
-        if next == last.len() { break }
-        output[written] = next
-        written += 1
-        count += 1
     }
-    written
+    if review is .Some(_) { review } else { fresh }
 }
 
+/// Alternate new prompts with the oldest reviews. The host supplies each
+/// card's last attempt sequence, or zero if unseen. Answers after baseline
+/// count toward the current walk's budget and preserve its turn on resume.
 @export("recall_plan")
-pub fn walk(last: [u64], baseline: u64, mut output: [u64]) -> u64 {
-    plan(last, baseline, mut output)
+pub fn plan(last: [u64], baseline: u64, mut output: [u64]) -> u64 {
+    let answered = 0u64
+    for rank in last {
+        if rank > baseline { answered += 1 }
+    }
+    let written = 0u64
+    while answered + written < LIMIT && written < output.len() {
+        let prefer_fresh = (answered + written) % 2 == 0
+        let .Some(next) = next_card(last, baseline, output[0..written], prefer_fresh) else { break }
+        output[written] = next
+        written += 1
+    }
+    written
 }
 
 test "new prompts alternate with oldest answers and break ties by input order" {
@@ -74,4 +71,13 @@ test "respect both the walk budget and caller capacity" {
     let small = [0u64]
     assert plan([0u64, 0], 0, mut small) == 1
     assert plan([], 0, mut out) == 0
+}
+
+test "a resumed walk preserves its turn and falls back when a group empties" {
+    let out = [99u64, 99, 99, 99, 99]
+    assert plan([0u64, 4, 4, 5, 1], 4, mut out) == 4
+    assert out[0] == 4 && out[1] == 0 && out[2] == 1 && out[3] == 2
+    assert out[4] == 99
+    assert plan([0u64, 0, 0], 0, mut out) == 3
+    assert out[0] == 0 && out[1] == 1 && out[2] == 2
 }
