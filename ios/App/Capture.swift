@@ -107,6 +107,21 @@ extension Walk {
     var canCancel: Bool { recognition != nil }
     func cancelTranscription() { recognition?.cancel() }
 
+    // An incomplete last take (for example after a force quit) must not
+    // make earlier audio impossible to transcribe or edit.
+    func discardLastClip() {
+        guard controls.retry, var next = draft, var earlier = next.previousRecordings,
+              let last = earlier.popLast() else { return }
+        stopPlayback()
+        next.recordingURL = last
+        next.previousRecordings = earlier.isEmpty ? nil : earlier
+        if next.pendingFrom == earlier.count + 1 {
+            next.transcribed = true
+            next.pendingFrom = nil
+        }
+        if persist(next) { interruptedURL = nil }
+    }
+
     func discard(audioOnly: Bool) {
         guard !inProgress, var next = draft else { return }
         stopPlayback()

@@ -37,14 +37,18 @@ struct Ripple: View {
         }
     }
 
-    private var clock: String {
-        let seconds = max(0, Int(walk.elapsed))
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
+    private var clock: String { walk.mediaTime }
 
     private func ring(scale: CGFloat, opacity: Double) -> some View {
         Circle().stroke(Color.mintLeaf.opacity(opacity), lineWidth: 1.5)
             .scaleEffect(1 + 1.20 * scale)
+    }
+}
+
+extension Walk {
+    var mediaTime: String {
+        let seconds = max(0, Int(elapsed))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 }
 
@@ -63,6 +67,9 @@ struct AnswerDock: View {
             if let warning = walk.warning {
                 Text(warning).foregroundStyle(Color.peach).font(.footnote)
                     .lineLimit(4).textSelection(.enabled)
+            }
+            if walk.interrupted && !walk.inProgress {
+                Text("Recording stopped at \(walk.mediaTime)").font(.outfit(17))
             }
             if audio && !walk.inProgress {
                 HStack {
@@ -98,6 +105,9 @@ struct AnswerDock: View {
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: walk.started != nil)
         .confirmationDialog("Discard this answer?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            if walk.controls.retry && (walk.draft?.clips.count ?? 0) > 1 {
+                Button("Discard last clip only", role: .destructive) { walk.discardLastClip() }
+            }
             if audio && walk.draft?.text.isEmpty == false {
                 Button("Delete audio and keep text", role: .destructive) { walk.discard(audioOnly: true) }
             }
@@ -111,18 +121,15 @@ struct AnswerDock: View {
 
     private var dock: some View {
         HStack(spacing: 10) {
-            if walk.controls.retry {
+            if walk.interrupted {
                 side("Discard answer", "trash", discard)
-                primary(walk.interrupted ? "Resume recording" : "Retry transcription",
-                        walk.interrupted ? "mic" : "waveform") {
-                    Task {
-                        if walk.interrupted { await walk.resume() }
-                        else { await walk.transcribe() }
-                    }
-                }
-                if walk.interrupted {
-                    side("Review recording", "checkmark") { Task { await walk.transcribe() } }
-                } else { keyboard }
+                Button("Review") { Task { await walk.transcribe() } }.frame(minHeight: 48)
+                Button("Resume") { Task { await walk.resume() } }.buttonStyle(ActionStyle())
+            } else if walk.controls.retry {
+                side("Discard answer", "trash", discard)
+                Button("Retry") { Task { await walk.transcribe() } }.buttonStyle(ActionStyle())
+                    .accessibilityLabel("Retry transcription")
+                keyboard
             } else if reviewing {
                 side("Discard answer", "xmark", discard)
                 side("Add a thought", "mic.badge.plus", record)
