@@ -13,11 +13,16 @@
 		161CF2C9C97D91C4C29A4CCA /* Walk.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE77797327FB6733CD5115B /* Walk.swift */; };
 		26C4013EE231822380D864F3 /* HexSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7401D55A3D0416A92FD47142 /* HexSpeech.swift */; };
 		2EFC25BA5BDB6DFA69181C77 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3FBD9D09C48BD009CB83AEA3 /* Assets.xcassets */; };
+		30CD74833EBD2A40F701AFA6 /* Outfit-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9FFCA6A40BBD5C05442DF20E /* Outfit-OFL.txt */; };
+		42D7F7DD9C92947E71503C9F /* Lagoon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE945E307C8C5597C4BE4AA /* Lagoon.swift */; };
+		619E6E597EC7BC03A93D49F4 /* DMMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 369CB19850D628B754E023B6 /* DMMono-OFL.txt */; };
 		83DF33D3ED43DDC501C63D06 /* WalkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01755EA7BE077592B1174592 /* WalkTests.swift */; };
 		84FB97528A6D9035D9EC6864 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3B579E90B420DF6BC46B101 /* ReviewView.swift */; };
+		8BBAFAEB79A80B14262350A6 /* DMMono.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D251542936C766D786B5AC5C /* DMMono.ttf */; };
 		8D1F1C1A263186062E05764F /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA97ABA1CC99A192F8E1E04 /* VoiceRecorder.swift */; };
 		9E0415CDA2E1EC440ADC6F9B /* DeviceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71711C896314EFE40C6AEE5D /* DeviceTests.swift */; };
 		A6F632CF9F806CD863CB9BD8 /* MacSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE27812A42A7396CC2971BB /* MacSync.swift */; };
+		A6F7573B879B3C3CFE765949 /* Outfit.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1DBF4A44FA4E63D184741386 /* Outfit.ttf */; };
 		B08FE8A4B927AD46B63F2E24 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F962E1BEF49C9917BC465D1 /* Library.swift */; };
 		E7A2A1EA691C2C454204E6CF /* Ledger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39A63229DE9B2633D66CFF6 /* Ledger.swift */; };
 		FE0AD8281BC42DC9ED6C755A /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06191C8D8BC28639F6C767C1 /* Pairing.swift */; };
@@ -44,8 +49,11 @@
 		01755EA7BE077592B1174592 /* WalkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkTests.swift; sourceTree = "<group>"; };
 		06191C8D8BC28639F6C767C1 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		09223BBC4E9FFB2EF9F5EA1A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1DBF4A44FA4E63D184741386 /* Outfit.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Outfit.ttf; sourceTree = "<group>"; };
 		2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatentMemoryApp.swift; sourceTree = "<group>"; };
 		307C52F0B22F36D718A6126D /* Hex-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Hex-LICENSE.txt"; sourceTree = "<group>"; };
+		369CB19850D628B754E023B6 /* DMMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "DMMono-OFL.txt"; sourceTree = "<group>"; };
+		3BE945E307C8C5597C4BE4AA /* Lagoon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lagoon.swift; sourceTree = "<group>"; };
 		3FBD9D09C48BD009CB83AEA3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4F962E1BEF49C9917BC465D1 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		6A65373A84D43F21291BCEB9 /* DeviceTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DeviceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -53,15 +61,28 @@
 		6F03A475D55A6831B20666A5 /* WalkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkStore.swift; sourceTree = "<group>"; };
 		71711C896314EFE40C6AEE5D /* DeviceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceTests.swift; sourceTree = "<group>"; };
 		7401D55A3D0416A92FD47142 /* HexSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexSpeech.swift; sourceTree = "<group>"; };
+		9FFCA6A40BBD5C05442DF20E /* Outfit-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Outfit-OFL.txt"; sourceTree = "<group>"; };
 		A39A63229DE9B2633D66CFF6 /* Ledger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ledger.swift; sourceTree = "<group>"; };
 		B1AFD38954F69C6DF7FD5EDE /* LatentMemory.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LatentMemory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEE27812A42A7396CC2971BB /* MacSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSync.swift; sourceTree = "<group>"; };
 		BEE77797327FB6733CD5115B /* Walk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Walk.swift; sourceTree = "<group>"; };
 		C3B579E90B420DF6BC46B101 /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
 		C9700B9D8E2834FF157A5BDF /* WalkTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WalkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D251542936C766D786B5AC5C /* DMMono.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono.ttf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		13F5FD2AE0811D953E0572B5 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				369CB19850D628B754E023B6 /* DMMono-OFL.txt */,
+				D251542936C766D786B5AC5C /* DMMono.ttf */,
+				9FFCA6A40BBD5C05442DF20E /* Outfit-OFL.txt */,
+				1DBF4A44FA4E63D184741386 /* Outfit.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
 		25AC569A91285E23905856E4 /* Speech */ = {
 			isa = PBXGroup;
 			children = (
@@ -113,6 +134,7 @@
 		9C921659079860C5C692FB98 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				3BE945E307C8C5597C4BE4AA /* Lagoon.swift */,
 				2F6BDA3300F57E638EC9CB3A /* LatentMemoryApp.swift */,
 				4F962E1BEF49C9917BC465D1 /* Library.swift */,
 				06191C8D8BC28639F6C767C1 /* Pairing.swift */,
@@ -128,6 +150,7 @@
 				3FBD9D09C48BD009CB83AEA3 /* Assets.xcassets */,
 				09223BBC4E9FFB2EF9F5EA1A /* Info.plist */,
 				9C921659079860C5C692FB98 /* App */,
+				13F5FD2AE0811D953E0572B5 /* Fonts */,
 				25AC569A91285E23905856E4 /* Speech */,
 				729BDB18093CE7B991530843 /* Storage */,
 			);
@@ -241,7 +264,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				2EFC25BA5BDB6DFA69181C77 /* Assets.xcassets in Resources */,
+				619E6E597EC7BC03A93D49F4 /* DMMono-OFL.txt in Resources */,
+				8BBAFAEB79A80B14262350A6 /* DMMono.ttf in Resources */,
 				015B353BBF57DB11A0A6B04E /* Hex-LICENSE.txt in Resources */,
+				30CD74833EBD2A40F701AFA6 /* Outfit-OFL.txt in Resources */,
+				A6F7573B879B3C3CFE765949 /* Outfit.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -299,6 +326,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				26C4013EE231822380D864F3 /* HexSpeech.swift in Sources */,
+				42D7F7DD9C92947E71503C9F /* Lagoon.swift in Sources */,
 				0C5D08D491F370B16DBECEDB /* LatentMemoryApp.swift in Sources */,
 				E7A2A1EA691C2C454204E6CF /* Ledger.swift in Sources */,
 				B08FE8A4B927AD46B63F2E24 /* Library.swift in Sources */,

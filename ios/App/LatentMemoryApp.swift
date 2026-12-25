@@ -37,16 +37,9 @@ struct LatentMemoryApp: App {
             ReviewView(walk: walk, store: walk.store)
                 .preferredColorScheme(.dark)
                 .tint(.mintLeaf)
+                .font(.outfit(17, 430))
         }
     }
-}
-
-extension Color {
-    static let ink = Color(red: 0.045, green: 0.088, blue: 0.096)
-    static let paper = Color(red: 0.965, green: 0.957, blue: 0.89)
-    static let mintLeaf = Color(red: 0.72, green: 0.94, blue: 0.76)
-    static let mist = Color(red: 0.65, green: 0.75, blue: 0.73)
-    static let peach = Color(red: 1, green: 0.68, blue: 0.49)
 }
 
 struct ActionStyle: ButtonStyle {
