@@ -10,6 +10,7 @@ struct ReviewView: View {
     @ObservedObject var store: WalkStore
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Panel?
+    @AppStorage("introducedSpace") private var introducedSpace = false
     @State private var preparing = false
     @State private var readiness: String?
     @State private var typing = false
@@ -48,6 +49,16 @@ struct ReviewView: View {
         .background(Color.ink.ignoresSafeArea())
         .foregroundStyle(Color.paper)
         .statusBarHidden(walk.started != nil)
+        .onAppear {
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["WALK_TEST"] != nil ||
+               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
+            #endif
+            guard !introducedSpace, store.server.isEmpty, !walk.hasDraft,
+                  walk.held.isEmpty, store.loadError == nil else { return }
+            introducedSpace = true
+            sheet = .sync
+        }
         .task(id: phase == .active && store.pendingCount > 0 && store.uploadProblem == nil) {
             // Only released text reaches the network. Retry on foreground and
             // while the phone is awake, without requiring another completed walk.
