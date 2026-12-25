@@ -85,6 +85,85 @@ struct WalkTests {
     }
 
     @MainActor
+    private static func handoff(root: URL, origin: String) async throws {
+        let directory = root.appending(path: "tour")
+        let tokens = TestTokens()
+        func open() -> WalkStore { WalkStore(directory: directory, tokens: tokens) }
+        var store = open()
+        try store.configure(server: origin, token: "correct")
+        let books: Set<String> = ["Recorder", "Shop"]
+        _ = try await store.sync(books)
+        let one = store.cards.first { $0.threadId == "recorder" }!
+        let two = store.cards.first { $0.threadId == "shop" }!
+        precondition(one.quote == "Leave it for my walk." && one.reason == "When can I act?")
+        precondition(one.brief == "The recorder is ready." && one.resolved == false)
+        let session = "mixed"
+        let draft = Draft(cardId: one.id, sessionId: session, text: "Maybe after each reply.",
+                          remaining: [one.id, two.id], walkSize: 2)
+        var next = Draft(cardId: two.id, sessionId: session, remaining: [two.id], walkSize: 2)
+        try store.saveDraft(draft)
+        mustFail { try store.stage(draft, next: Draft(cardId: "missing", sessionId: session)) }
+        store = open()
+        precondition(store.held.isEmpty && store.draft == draft)
+        let first = try store.stage(draft, next: next)
+        store = open()
+        precondition(store.held == [first] && store.draft == next)
+        mustFail { try store.configure(server: "http://localhost:9091", token: "another") }
+        mustFail { try store.revise(first.id, text: "\n ") }
+        next.text = "Refund the buyer."
+        try store.saveDraft(next)
+        mustFail { try store.release(session) }
+        let early = try await store.sync(books)
+        precondition(early == 0 && !store.isPending(first))
+        let second = try store.stage(next, next: nil)
+        try store.revise(first.id, text: "Wait until I end the walk.")
+        store = open()
+        precondition(store.held.map(\.id) == [first.id, second.id] && store.draft == nil)
+        precondition(store.held.first?.createdAt == first.createdAt && store.pendingCount == 0)
+
+        // Interrupt release between the two questions. Neither can escape.
+        let fault = try Ledger(directory: directory)
+        try fault.run("""
+            CREATE TRIGGER stop BEFORE UPDATE OF pending ON attempts WHEN OLD.id='\(second.id)'
+            BEGIN SELECT RAISE(ABORT, 'full'); END
+            """)
+        mustFail { try store.release(session) }
+        precondition(store.held.count == 2 && open().pendingCount == 0)
+        try fault.run("DROP TRIGGER stop")
+        let stale = open()
+        try store.release(session)
+        try store.release(session)
+        mustFail { try stale.revise(first.id, text: "Changed after release") }
+        store = open()
+        precondition(store.isPending(first) && store.isPending(second) && store.held.isEmpty)
+        mustFail { try store.revise(second.id, text: "Too late") }
+        mustFail { try store.stage(next, next: nil) }
+
+        // Simulate a crash after successful POST but before persisting its ack.
+        try fault.run("""
+            CREATE TRIGGER stop BEFORE UPDATE OF pending ON attempts WHEN NEW.pending=0
+            BEGIN SELECT RAISE(ABORT, 'full'); END
+            """)
+        do {
+            try await store.upload()
+            fatalError("Expected a failed local acknowledgment")
+        } catch {}
+        try fault.run("DROP TRIGGER stop")
+        let reopened = open()
+        precondition(reopened.pendingCount == 2 && !store.isUploading)
+        async let foreground = reopened.upload()
+        async let reconnect = reopened.upload()
+        let sent = try await (foreground, reconnect)
+        precondition(max(sent.0, sent.1) == 2 && reopened.pendingCount == 0 && !reopened.isUploading)
+        let retry = try await reopened.sync(books)
+        precondition(retry == 0 && open().pendingCount == 0)
+        let returned = open().cards
+        precondition(returned.allSatisfy { $0.resolved == true })
+        precondition(returned.first { $0.id == one.id }?.readAt != nil)
+        precondition(returned.first { $0.id == two.id }?.readAt == nil)
+    }
+
+    @MainActor
     static func main() async throws {
         let root = URL(filePath: CommandLine.arguments[1])
         let origin = CommandLine.arguments[2]
@@ -101,7 +180,7 @@ struct WalkTests {
         precondition(store.pendingCount == 0 && store.attempts.count == 1)
         try store.configure(server: origin + "/", token: "correct")
         let names = try await store.notebooks().map(\.name)
-        precondition(names == ["C++ & Rust", "Unselected"])
+        precondition(names == ["C++ & Rust", "Recorder", "Shop", "Unselected"])
         do {
             try await store.download([names[0], "Fail"])
             fatalError("Expected second notebook to fail")
@@ -170,5 +249,6 @@ struct WalkTests {
         precondition(sent == 1 && open().pendingCount == 0 && store.attempts.count == 2)
         let repeated = try await store.upload()
         precondition(repeated == 0)
+        try await handoff(root: root, origin: origin)
     }
 }
