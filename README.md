@@ -1,6 +1,12 @@
 # Latent Memory
 
-Choose a question with an agent. Take it on a walk. Tell the story in your own words. Ask an agent to compare your answers when you’re back.
+**Usually I prompt my coding agent. Here, it prompts me.**
+
+“Ask me about this on my next walk.”
+
+Your agent turns the idea you picked into a question. Take it outside, think out loud, and leave as much silence as you need. When you’re back, ask your agent, “What did I miss? What can I explain better than last week?”
+
+Latent Memory is free. You can answer offline and sync your transcripts to a folder you own.
 
 ## Pair your iPhone
 
