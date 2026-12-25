@@ -141,7 +141,7 @@ struct WalkTests {
 
         // Simulate a crash after successful POST but before persisting its ack.
         try fault.run("""
-            CREATE TRIGGER stop BEFORE UPDATE OF pending ON attempts WHEN NEW.pending=0
+            CREATE TRIGGER stop BEFORE UPDATE OF pending ON attempts WHEN NEW.pending=0 AND OLD.id='\(second.id)'
             BEGIN SELECT RAISE(ABORT, 'full'); END
             """)
         do {
@@ -161,6 +161,33 @@ struct WalkTests {
         precondition(returned.allSatisfy { $0.resolved == true })
         precondition(returned.first { $0.id == one.id }?.readAt != nil)
         precondition(returned.first { $0.id == two.id }?.readAt == nil)
+    }
+
+    @MainActor
+    private static func rejectedWalks(root: URL, origin: String) async throws {
+        let store = WalkStore(directory: root.appending(path: "blocked"), tokens: TestTokens())
+        try store.configure(server: origin, token: "correct")
+        _ = try await store.sync(["Recorder", "Shop"])
+        let first = store.cards[0], second = store.cards[1]
+        let conflict = try store.stage(Draft(cardId: first.id, sessionId: "conflict", text: "Keep it"), next: nil)
+        try store.release("conflict")
+        try store.stage(Draft(cardId: first.id, sessionId: "partial", text: "Together"), next: nil)
+        try store.stage(Draft(cardId: second.id, sessionId: "partial", text: "Or nothing"), next: nil)
+        try store.release("partial")
+        let valid = try store.stage(Draft(cardId: second.id, sessionId: "valid", text: "Separate walk"), next: nil)
+        try store.release("valid")
+        let sent = try await store.sync(["Unselected"])
+        precondition(sent == 1 && store.pendingCount == 3 && store.isPending(conflict) && !store.isPending(valid))
+        precondition(store.uploadProblem != nil && store.cards.contains { $0.notebook == "Unselected" })
+        try store.stage(Draft(cardId: first.id, sessionId: "later", text: "Next walk"), next: nil)
+        try store.release("later")
+        precondition(store.uploadProblem == nil)
+        let retried = try await store.upload()
+        precondition(retried == 4 && store.pendingCount == 0 && store.uploadProblem == nil)
+        try store.stage(Draft(cardId: first.id, sessionId: "old", text: "Never split"), next: nil)
+        try store.release("old")
+        let unsupported = try await store.upload()
+        precondition(unsupported == 0 && store.pendingCount == 1 && store.uploadProblem?.contains("Update") == true)
     }
 
     @MainActor
@@ -250,5 +277,6 @@ struct WalkTests {
         let repeated = try await store.upload()
         precondition(repeated == 0)
         try await handoff(root: root, origin: origin)
+        try await rejectedWalks(root: root, origin: CommandLine.arguments[3])
     }
 }

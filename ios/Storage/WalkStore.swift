@@ -62,6 +62,7 @@ final class WalkStore: ObservableObject {
     @Published private var pending: Set<String> = []
     @Published private var staged: Set<String> = []
     @Published private(set) var isUploading = false
+    @Published private(set) var uploadProblem: String?
     private var uploadTask: Task<Int, Error>?
 
     var pendingCount: Int { pending.count }
@@ -271,7 +272,7 @@ final class WalkStore: ObservableObject {
         }
         attempts.append(attempt)
         if hold { staged.insert(attempt.id) }
-        else if !demo { pending.insert(attempt.id) }
+        else if !demo { pending.insert(attempt.id); uploadProblem = nil }
         replaceDraft(next)
         return attempt
     }
@@ -293,6 +294,10 @@ final class WalkStore: ObservableObject {
         let db = try database()
         let batch = held.filter { $0.sessionId == sessionID }
         guard !batch.isEmpty else { return }
+        let outgoing = batch.filter { answer in !demoCards.contains { $0.id == answer.cardId } }
+        guard try MacSync.walkBody(outgoing).count <= 32 * 1024 * 1024 else {
+            throw WalkError("This walk exceeds 32 MiB. Shorten an answer before sending.")
+        }
         let clearDraft = draft?.sessionId == sessionID
         if clearDraft, let draft, !draft.text.isEmpty || !draft.clips.isEmpty {
             throw WalkError("Finish this answer first.")
@@ -311,6 +316,7 @@ final class WalkStore: ObservableObject {
         }
         staged.subtract(batch.map(\.id))
         pending.formUnion(queued)
+        if !queued.isEmpty { uploadProblem = nil }
         if clearDraft { draft = nil }
     }
 
@@ -335,6 +341,7 @@ final class WalkStore: ObservableObject {
             try tokens.save(token, for: origin)
         }
         if origin != server { try load(db, origin) }
+        uploadProblem = nil
     }
 
     private func connection() throws -> MacSync {
@@ -423,7 +430,11 @@ final class WalkStore: ObservableObject {
         let client = try connection()
         let job = Task {
             defer { uploadTask = nil; isUploading = false }
-            return try await drainOutbox(to: client)
+            do { return try await drainOutbox(to: client) }
+            catch let issue as SyncIssue {
+                uploadProblem = issue.localizedDescription
+                throw issue
+            }
         }
         uploadTask = job
         isUploading = true
@@ -431,24 +442,44 @@ final class WalkStore: ObservableObject {
     }
 
     private func drainOutbox(to client: MacSync) async throws -> Int {
-        struct Ack: Decodable { let id: String }
+        var tried = Set<String>()
+        var blocked: SyncIssue?
         var sent = 0
         // A walk can end while an earlier one is in flight. Drain new releases
         // in the same job so a concurrent upload never misses its own batch.
-        while !pending.isEmpty {
-            let batch = attempts.filter(isPending)
+        while !pending.isSubset(of: tried) {
+            let batch = attempts.filter { isPending($0) && !tried.contains($0.id) }
             guard !batch.isEmpty else { throw WalkError("Reopen local storage.") }
+            var walks = Dictionary(grouping: batch, by: \.sessionId)
             for attempt in batch {
-                let data = try await client.request("attempts", body: JSONEncoder().encode(attempt))
-                guard server == client.server else { throw CancellationError() }
-                guard try JSONDecoder().decode(Ack.self, from: data).id == attempt.id else {
-                    throw WalkError("The Mac hasn't confirmed this answer. Try sending again.")
+                guard let walk = walks.removeValue(forKey: attempt.sessionId) else { continue }
+                let ids = walk.map(\.id)
+                tried.formUnion(ids)
+                do {
+                    try await client.sendWalk(walk)
+                } catch let issue as SyncIssue {
+                    switch issue {
+                    case .authorization, .libraryChanged: throw issue
+                    case .outdated:
+                        uploadProblem = issue.localizedDescription
+                        return sent
+                    case .rejected, .unconfirmed:
+                        blocked = blocked ?? issue
+                        continue
+                    }
                 }
-                try database().run("UPDATE attempts SET pending=0 WHERE server=? AND id=? AND pending=1", server, attempt.id)
-                pending.remove(attempt.id)
-                sent += 1
+                guard server == client.server else { throw CancellationError() }
+                let db = try database()
+                try db.transaction {
+                    for id in ids {
+                        try db.run("UPDATE attempts SET pending=0 WHERE server=? AND id=? AND pending=1", server, id)
+                    }
+                }
+                pending.subtract(ids)
+                sent += ids.count
             }
         }
+        uploadProblem = blocked?.localizedDescription
         return sent
     }
 }

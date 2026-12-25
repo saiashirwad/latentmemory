@@ -7,6 +7,24 @@ struct WalkError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Errors that another automatic retry can't resolve. Only credentials or
+/// a different library prevent the other walks from being tried as well.
+enum SyncIssue: LocalizedError {
+    case authorization, libraryChanged, outdated, unconfirmed, rejected(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .authorization: return "Pair your Mac again with a new invitation."
+        case .libraryChanged: return "This address now serves another library. Reconnect the original library on your Mac."
+        case .outdated: return "Update Latent Memory on your Mac, then sync again."
+        case .unconfirmed: return "Your Mac didn't confirm every answer. Check the library and sync again."
+        case .rejected(409): return "A walk conflicts with an answer on your Mac. Check the library before syncing again."
+        case .rejected(422): return "Your Mac is missing a question. Restore it in your library and sync again."
+        case .rejected(let status): return "Your Mac declined a walk (HTTP \(status)). Check the library and sync again."
+        }
+    }
+}
+
 protocol AccessTokens {
     func save(_ token: String, for server: String) throws
     func read(for server: String) throws -> String
@@ -88,6 +106,17 @@ struct MacSync {
     let server: String
     let token: String
 
+    static func walkBody(_ answers: [Attempt]) throws -> Data {
+        try JSONEncoder().encode(["attempts": answers])
+    }
+
+    func sendWalk(_ answers: [Attempt]) async throws {
+        struct Ack: Decodable { let ids: [String] }
+        let response = try await request("walks", body: Self.walkBody(answers))
+        guard let ack = try? JSONDecoder().decode(Ack.self, from: response),
+              ack.ids == answers.map(\.id) else { throw SyncIssue.unconfirmed }
+    }
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -140,14 +169,15 @@ struct MacSync {
     #endif
 
     func request(_ path: String, notebook: String? = nil, body: Data? = nil) async throws -> Data {
-        guard var url = URL(string: server + "/v1/" + path) else { throw WalkError("Invalid Mac address.") }
-        if let notebook {
+        guard var parts = URLComponents(string: server + "/v1/" + path) else { throw WalkError("Invalid Mac address.") }
+        if path == "cards" || path == "notebooks" {
+            var items = [URLQueryItem(name: "handoff", value: "1")]
+            if let notebook { items.append(URLQueryItem(name: "notebook", value: notebook)) }
+            parts.queryItems = items
             // Some HTTP servers treat a literal '+' as a space in form-encoded queries.
-            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-            parts.queryItems = [URLQueryItem(name: "notebook", value: notebook)]
             parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            url = parts.url!
         }
+        guard let url = parts.url else { throw WalkError("Invalid Mac address.") }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
@@ -165,8 +195,12 @@ struct MacSync {
         switch http.statusCode {
         case 200..<300: return data
         case 401, 403:
-            throw WalkError(path == "pair" ? "That invitation expired or was used. Make a new one on your Mac." :
-                            "Your Mac declined this connection. Pair again with a new invitation.")
+            if path == "pair" { throw WalkError("That invitation expired or was used. Make a new one on your Mac.") }
+            throw SyncIssue.authorization
+        case 412: throw SyncIssue.libraryChanged
+        case 404 where path == "walks": throw SyncIssue.outdated
+        case 400..<500 where path == "walks" && ![408, 425, 429].contains(http.statusCode):
+            throw SyncIssue.rejected(http.statusCode)
         default: throw WalkError("The Mac returned HTTP \(http.statusCode). Your local data is safe.")
         }
     }
