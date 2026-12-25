@@ -283,11 +283,16 @@ test('two threads can ask the same thing in one notebook and see only their own 
   t.after(() => server.close())
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1/'
   const headers = {authorization: 'Bearer secret', 'content-type': 'application/json'}
-  const send = (id: string, cardId: string) => fetch(base + 'attempts', {
-    method: 'POST', headers, body: JSON.stringify({...answer, id, cardId}),
+  const send = (id: string, cardId: string) => fetch(base + 'walks', {
+    method: 'POST', headers, body: JSON.stringify({attempts: [{...answer, id, cardId}]}),
   })
+  assert.deepEqual(await (await fetch(base + 'cards?notebook=Mobile', {headers})).json(), {
+    cards: [{...original, context: ''}],
+  })
+  assert.deepEqual(await (await fetch(base + 'notebooks', {headers})).json(), {notebooks: [{name: 'Mobile', count: 1}]})
+  assert.deepEqual(await (await fetch(base + 'notebooks?handoff=1', {headers})).json(), {libraryId: store.library.libraryId(), notebooks: [{name: 'Mobile', count: 4}]})
   const page = async () => {
-    const response = await fetch(base + 'cards?notebook=Mobile', {headers})
+    const response = await fetch(base + 'cards?notebook=Mobile&handoff=1', {headers})
     const {cards} = await response.json() as {cards: Array<{
       id: string, context: string, quote?: string, resolved?: boolean, readAt?: string | null,
     }>}
@@ -338,7 +343,7 @@ test('Git restore retains the prompt, transcript, receipt and related question w
   const q = store.ask(deferred)
   const next = store.ask({...deferred, prompt: 'Should we wait?'})
   const scope = {threadId: q.threadId}
-  store.accept({...answer, cardId: q.id})
+  store.acceptWalk({attempts: [{...answer, cardId: q.id}]})
   store.markRead({...scope, attemptId: answer.id})
   store.resolve({...scope, attemptId: answer.id, cardId: next.id})
   store.library.snapshot()
@@ -348,6 +353,7 @@ test('Git restore retains the prompt, transcript, receipt and related question w
   const restored = openStore(join(home, 'new.sqlite'))
   t.after(() => restored.close())
   restored.library.setup(clone, false)
+  assert.equal(restored.library.libraryId(), store.library.libraryId())
   assert.deepEqual(restored.find(scope), store.find(scope))
   assert.deepEqual(restored.review(scope), store.review(scope))
   assert.deepEqual(restored.review({...scope, pending: true}), [])
@@ -367,7 +373,7 @@ test('CLI and MCP share the same one-off workflow with explicit acknowledgement'
   const q = JSON.parse(cli(['ask', ...scope, '--prompt', prompt, '--notebook', notebook, '--quote', quote, '--reason', reason]))
   assert.equal(created.structuredContent.id, q.id)
   const followUp = store.ask({...deferred, prompt: 'Am I allowed to act on an idea?'})
-  store.accept({...answer, cardId: q.id})
+  store.acceptWalk({attempts: [{...answer, cardId: q.id}]})
   const [found, sessions, review, empty] = mcp(
     call('find_cards', {threadId}), call('list_sessions', {threadId}),
     call('review_attempts', {threadId, pending: true}), call('review_attempts', {pending: true}),
@@ -386,4 +392,60 @@ test('CLI and MCP share the same one-off workflow with explicit acknowledgement'
   assert.deepEqual(resolved.structuredContent, JSON.parse(cli(['resolve', ...scope, '--attempt-id', attemptId, '--card-id', followUp.id])))
   assert.equal(JSON.parse(cli(['sessions', ...scope]))[0].pending, 0)
   assert.equal(JSON.parse(cli(['find', ...scope, '--query', 'idea']))[0].coveredBy, attemptId)
+})
+
+test('walks reject partial writes, atomically publish mixed replies and repair missing exports on retry', async t => {
+  const {home, store} = setup(t)
+  const libraryId = store.library.libraryId()
+  const folder = join(home, 'Library')
+  store.library.setup(folder, false)
+  assert.equal(store.library.libraryId(), libraryId)
+  const observer = openStore(join(home, 'memory.sqlite'))
+  t.after(() => observer.close())
+  assert.equal(observer.library.libraryId(), libraryId)
+  const first = store.ask(deferred)
+  const second = store.ask({...deferred, prompt: 'What about a maybe?'})
+  const recall = store.add({prompt: 'How did we solve this?'})
+  const server = syncServer(store, 'secret').listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1/'
+  const send = (body: unknown, id = libraryId, path = 'walks') => fetch(base + path, {
+    method: 'POST', body: JSON.stringify(body),
+    headers: {authorization: 'Bearer secret', 'content-type': 'application/json', 'X-Latent-Memory-Library': id},
+  })
+
+  const a = {...answer, cardId: first.id}
+  const b = {...answer, cardId: second.id, id: 'two'}
+  const c = {...answer, cardId: recall.id, id: 'three'}
+  const batch = {attempts: [a, c, b]}
+  const scope = {threadId: first.threadId}
+  assert.equal((await send(batch, 'other-library')).status, 412)
+  assert.equal((await send(a, libraryId, 'attempts')).status, 409)
+  assert.equal((await send({attempts: []})).status, 400)
+  assert.equal((await send({attempts: [a, a]})).status, 400)
+  assert.equal((await send({attempts: [a, {...b, sessionId: 'different'}]})).status, 400)
+  assert.equal((await send({attempts: [a, {...b, audio: 'unexpected'}]})).status, 400)
+  assert.equal((await send({attempts: [a, {...b, transcript: 'x'.repeat(4 * 1024 * 1024)}]})).status, 413)
+  assert.equal((await send({attempts: [a, c, {...b, cardId: 'missing'}]})).status, 422)
+  assert.deepEqual(observer.review(scope), [])
+  assert.deepEqual(observer.review(), [])
+  assert.deepEqual(readdirSync(join(folder, 'replies')), [])
+  assert.deepEqual(readdirSync(join(folder, 'attempts')), [])
+
+  const exports = join(folder, 'attempts')
+  renameSync(exports, exports + '.old')
+  assert.throws(() => store.acceptWalk(batch))
+  assert.deepEqual(observer.review(scope).map(row => row.id), [a.id, b.id])
+  assert.deepEqual(observer.review().map(row => row.id), [c.id])
+  renameSync(exports + '.old', exports)
+  for (const response of await Promise.all([send(batch), send(batch)])) {
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), {ids: [a.id, c.id, b.id]})
+  }
+  assert.equal(readdirSync(join(folder, 'replies')).length, 2)
+  assert.equal(readdirSync(exports).length, 1)
+  assert.equal((await send({attempts: [{...a, id: 'later'}, {...b, transcript: 'edited'}]})).status, 409)
+  assert.deepEqual(observer.review(scope).map(row => row.id), [a.id, b.id])
+  assert.equal(store.library.health(), 'available')
 })

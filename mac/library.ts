@@ -103,6 +103,13 @@ export function library(db: DatabaseSync) {
   const settings = db.prepare('SELECT folder, id FROM library')
   const current = () => settings.get() as Profile | undefined
 
+  // A standalone server can pair before setup. Give it a durable ID and
+  // carry it into the first new library. Restores keep their manifest ID.
+  db.exec('CREATE TABLE IF NOT EXISTS identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL) STRICT')
+  db.prepare('INSERT OR IGNORE INTO identity VALUES (1, ?)').run(current()?.id ?? randomUUID())
+  const standalone = db.prepare('SELECT id FROM identity').get()!.id as string
+  const libraryId = () => current()?.id ?? standalone
+
   function reconcile(profile: Profile) {
     verify(profile)
     const {folder} = profile
@@ -144,7 +151,7 @@ export function library(db: DatabaseSync) {
   }
 
   return {
-    current,
+    current, libraryId,
     health() {
       const profile = current()
       if (!profile) return 'unconfigured'
@@ -178,7 +185,7 @@ export function library(db: DatabaseSync) {
       if (!existsSync(file)) {
         const insideRepo = spawnSync('git', ['-C', folder, 'rev-parse', '--show-toplevel'], {stdio: 'ignore'}).status === 0
         if (readdirSync(folder).length || insideRepo) throw new InputError('Choose an empty folder outside other repositories.')
-        publish(file, encode({format: 'latentmemory/1', id: randomUUID()}))
+        publish(file, encode({format: 'latentmemory/1', id: libraryId()}))
       }
       const {id} = Schema.decodeUnknownSync(header)(JSON.parse(read(file)))
       const guide = join(folder, 'AGENTS.md')

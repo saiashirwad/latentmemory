@@ -24,7 +24,7 @@ export function pairingToken(home: string) {
   return token
 }
 
-async function readAttempt(req: IncomingMessage) {
+async function readJSON(req: IncomingMessage, maxMiB: number) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new InputError('Expected application/json', 415)
   }
@@ -32,7 +32,7 @@ async function readAttempt(req: IncomingMessage) {
   let bytes = 0
   for await (const chunk of req) {
     bytes += chunk.length
-    if (bytes > 4 * 1024 * 1024) throw new InputError('Attempt exceeds 4 MiB', 413)
+    if (bytes > maxMiB * 1024 * 1024) throw new InputError(`Request exceeds ${maxMiB} MiB`, 413)
     chunks.push(chunk)
   }
   try {
@@ -52,32 +52,47 @@ export function syncServer(store: Store, token: string, speech: Speech = null) {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const header = req.headers.authorization ?? ''
+      const libraryId = store.library.libraryId()
+      const expected = req.headers['x-latent-memory-library']
+      if (expected !== undefined && expected !== libraryId) {
+        return respond(412, {error: 'This Mac is serving a different library.'})
+      }
       const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header)?.[1]
       if (req.method === 'HEAD' && url.pathname === '/v1/pair') {
         return respond(key && store.pairing.valid(key) ? 204 : 401, {})
       }
       if (req.method === 'POST' && url.pathname === '/v1/pair') {
         const credential = key && store.pairing.redeem(key)
-        return credential ? respond(200, {token: credential}) : respond(401, {error: 'Invalid or expired invitation'})
+        return credential ? respond(200, {token: credential, libraryId}) : respond(401, {error: 'Invalid or expired invitation'})
       }
       const auth = Buffer.from(header)
       const master = auth.length === secret.length && timingSafeEqual(auth, secret)
       if (!master && !(key && store.pairing.authorize(key))) {
         return respond(401, {error: 'Pairing token required'})
       }
+      // An older client would schedule a one-off like a recurring recall card.
+      const handoff = url.searchParams.get('handoff') === '1'
+      const identity = handoff ? {libraryId} : {}
+      const upload = async (maxMiB: number) => {
+        const body = await readJSON(req, maxMiB)
+        if (store.library.libraryId() !== libraryId) throw new InputError('Library changed during upload', 412)
+        return body
+      }
       switch (`${req.method} ${url.pathname}`) {
         case 'GET /v1/notebooks':
-          return respond(200, {notebooks: store.notebooks()})
+          return respond(200, {...identity, notebooks: store.notebooks(handoff)})
         case 'GET /v1/cards': {
           const notebook = url.searchParams.get('notebook')
           if (!notebook) throw new InputError('Choose a notebook')
-          return respond(200, {cards: store.cardsForSync(notebook)})
+          return respond(200, {...identity, cards: store.cardsForSync(notebook, handoff)})
         }
         case 'POST /v1/simulator/speech':
           if (!speech) return respond(404, {error: 'Unknown endpoint'})
           return respond(200, await speech(req))
+        case 'POST /v1/walks':
+          return respond(200, store.acceptWalk(await upload(32)))
         case 'POST /v1/attempts':
-          return respond(200, store.accept(await readAttempt(req)))
+          return respond(200, store.accept(await upload(4)))
         default:
           return respond(404, {error: 'Unknown endpoint'})
       }

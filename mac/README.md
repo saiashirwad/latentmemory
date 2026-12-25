@@ -32,6 +32,12 @@ A QR code holds a five-minute, single-use invitation. The Mac issues a separate 
 
 **Runtime**. SQLite, private credentials and the service log stay in `~/Library/Application Support/LatentMemory`. The Mac commits a write in SQLite and writes its JSON before acknowledging it. An interrupted export is safe to retry. If `lm doctor` reports an incomplete library, reconnect the folder and rerun setup. It checks availability and missing files. A snapshot or setup also verifies file contents. Use the same `LM_HOME` and `LM_PORT` for custom configurations. A single login service runs per macOS user. After moving the checkout or replacing Node, rerun setup and register the new MCP configuration.
 
+## Sync compatibility
+
+Upgrade the Mac first. Clients opt into deferred questions on both `GET /v1/notebooks?handoff=1` and `GET /v1/cards?handoff=1&notebook=…`. Older phones receive recall data only. The pairing and opt-in responses include a persistent `libraryId`. Send it back in `X-Latent-Memory-Library` to reject a different library at the same address with HTTP 412.
+
+After **End walk**, send `POST /v1/walks` with a JSON object containing an `attempts` array. Send one nonempty walk per request, with a single `sessionId` and distinct answer IDs. The limit is 32 MiB per request and 4 MiB per answer. The Mac makes all replies and recall attempts visible to agents in one SQLite transaction. It then writes the portable JSON files and returns `ids` in request order. Retry the whole walk with unchanged IDs after an interrupted export or lost response. A conflicting answer aborts the transaction. Only older recall clients use `POST /v1/attempts`.
+
 ## Leave a question for a walk
 
 Use the source conversation’s stable ID as `threadId`. A `sessionId` identifies a walk, which can include questions from several conversations. A notebook groups prompts for the phone.

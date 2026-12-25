@@ -2,10 +2,10 @@ import {randomUUID} from 'node:crypto'
 import {pairing} from './pairing.ts'
 import {DatabaseSync} from 'node:sqlite'
 
-import {Schema} from 'effect'
+import {ingest} from './ingest.ts'
 import {handoff} from './handoff.ts'
 import {library} from './library.ts'
-import {Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
+import {type Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
 
 type Page = {limit?: number, offset?: number, threadId?: string}
 type Search = Page & {notebook?: string, query?: string}
@@ -66,20 +66,22 @@ export function openStore(path: string) {
   const {ask, questions, markRead, resolve} = handoff(db, archive)
   return {
     ask, markRead, resolve,
+    ...ingest(db, archive),
     library: archive,
     pairing: pairing(db),
     close: () => db.close(),
-    notebooks: () => db.prepare(`
+    notebooks: (includeQuestions = true) => db.prepare(`
       SELECT notebook AS name, count(*) AS count FROM (
-        SELECT notebook FROM cards UNION ALL SELECT notebook FROM questions
+        SELECT notebook FROM cards UNION ALL SELECT notebook FROM questions WHERE ?
       ) GROUP BY notebook ORDER BY notebook
-    `).all(),
+    `).all(Number(includeQuestions)),
     // The phone gets presentation content only. A recall card’s context
     // can contain the solution or the agent’s private grading notes.
-    cardsForSync(notebook: string) {
+    cardsForSync(notebook: string, includeQuestions = true) {
       const cards = db.prepare(`
         SELECT id, notebook, prompt, '' AS context, createdAt FROM cards WHERE notebook = ? ORDER BY rowid
       `).all(notebook)
+      if (!includeQuestions) return cards
       const asks = questions('notebook', notebook).map(({coveredBy, ...q}) => ({...q, context: ''}))
       return [...cards, ...asks]
     },
@@ -104,29 +106,6 @@ export function openStore(path: string) {
       if (card.context !== context) throw new InputError('This prompt already exists with different context')
       archive.write('cards', card)
       return card
-    },
-    accept(input: unknown) {
-      const attempt = Schema.decodeUnknownOption(Attempt, {onExcessProperty: 'error'})(input)
-      if (attempt._tag === 'None') throw new InputError('Expected id, sessionId, cardId, transcript and an ISO 8601 createdAt')
-      const {id, sessionId, cardId, transcript, createdAt} = attempt.value
-      const oneOff = !!db.prepare('SELECT 1 FROM questions WHERE id = ?').get(cardId)
-      if (!oneOff && !db.prepare('SELECT 1 FROM cards WHERE id = ?').get(cardId)) throw new InputError('Unknown card', 404)
-      const table = oneOff ? 'replies' : 'attempts'
-      const other = oneOff ? 'attempts' : 'replies'
-      if (db.prepare(`SELECT 1 FROM ${other} WHERE id = ?`).get(id)) {
-        throw new InputError('Attempt ID already has a different answer or metadata', 409)
-      }
-      // A retry repairs the file too, even if the previous process died after SQLite committed.
-      const result = db.prepare(`INSERT INTO ${table} VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
-        .run(id, sessionId, cardId, transcript, createdAt)
-      if (!result.changes) {
-        const existing = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id)!
-        if (Object.entries(attempt.value).some(([key, value]) => value !== existing[key])) {
-          throw new InputError('Attempt ID already has a different answer or metadata', 409)
-        }
-      }
-      archive.write(table, attempt.value)
-      return {id}
     },
     sessions({threadId, limit = -1, offset = 0}: Page = {}) {
       if (threadId === undefined) return sessions.all(limit, offset)
