@@ -5,7 +5,7 @@ device=${1:?Pass a simulator UDID from xcrun simctl list devices available}
 app=dev.texoport.latentmemory
 token="$HOME/Library/Application Support/LatentMemory/token"
 if [ ! -s "$token" ]; then
-    echo 'Run node mac/lm.mjs install --tailscale first.' >&2
+    echo 'Run ./lm setup --simulator-speech first.' >&2
     exit 1
 fi
 xcrun simctl bootstatus "$device" -b

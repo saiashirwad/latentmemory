@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process'
-import {existsSync, mkdirSync} from 'node:fs'
+import {existsSync, mkdirSync, realpathSync, symlinkSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {NodeRuntime} from '@effect/platform-node'
@@ -80,6 +80,20 @@ const pair = (options: Record<string, unknown>) => Effect.gen(function*() {
   })
 })
 
+// Avoid overwriting an unrelated command. A custom LM_HOME needs its own
+// environment, so it gets an absolute command in mcp-config only.
+function linkCLI() {
+  const command = resolve(import.meta.dirname, '../lm')
+  if (process.env.LM_HOME) return command
+  const bin = join(homedir(), '.local', 'bin')
+  const alias = join(bin, 'lm')
+  try {
+    mkdirSync(bin, {recursive: true})
+    if (!existsSync(alias)) symlinkSync(command, alias)
+    return realpathSync(alias) === command ? alias : command
+  } catch { return command }
+}
+
 function install(speech: boolean, tailscale: boolean, install = true) {
   return Effect.tryPromise(async () => {
     if (speech) buildSpeechHost()
@@ -113,7 +127,7 @@ const program = Effect.gen(function*() {
       if (args.localOnly) return {...profile, mcpServers: {latentmemory: mcp}}
       yield* install(speech, true)
       const status = yield* diagnose.pipe(Effect.repeat({until: s => s.ready || (s.loopback && !s.tailscale), times: 10, schedule: Schedule.spaced('250 millis')}))
-      return {...status, mcpServers: {latentmemory: mcp}}
+      return {...status, cli: linkCLI(), mcpServers: {latentmemory: mcp}}
     }
     case 'Iphone': {
       const option = Schema.optionalKey(Schema.NonEmptyString)
