@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
+import {LoginError} from './personal-oauth.ts'
 import {personalSpace, SpaceError, type SpaceRecord} from './personal-space.ts'
 import {Effect, Schema} from 'effect'
 import {invoke} from './agent.ts'
@@ -28,6 +29,7 @@ function decodeEntry({rkey, value}: SpaceRecord) {
 }
 
 function failure(error: unknown) {
+  if (error instanceof LoginError) return new InputError(error.message)
   if (error instanceof SpaceError) {
     return new InputError(error.code === 'SpaceNotFound' ? 'No personal Space. Run lm-at setup to create one.' : error.message)
   }

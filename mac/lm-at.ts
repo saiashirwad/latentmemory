@@ -3,6 +3,7 @@ import {parseArgs} from 'node:util'
 import {Effect} from 'effect'
 import {commands, serveAgent} from './agent.ts'
 import {authHome, fixtureAccount, oauth, type Account} from './at-auth.ts'
+import {LoginError} from './personal-oauth.ts'
 import {space, spaceAgent} from './at-space.ts'
 import {bundleId, installIPhone} from './iphone.ts'
 import {InputError} from './records.ts'
@@ -104,7 +105,7 @@ async function main() {
 
 try { await main() }
 catch (error) {
-  console.error(error instanceof InputError ? error.message :
+  console.error(error instanceof InputError || error instanceof LoginError ? error.message :
     'Could not connect to your personal Space. Check the handle, network and login with lm-at status.')
   process.exitCode = 1
 }
