@@ -8,6 +8,8 @@ Your agent turns the idea you picked into a question. Take it outside, think out
 
 Latent Memory is free. You can answer offline and sync your transcripts to a folder you own.
 
+[Read the proposal for taking open questions from coding sessions on a walk.](DESIGN.md)
+
 ## Pair your iPhone
 
 On a Mac with Blood 0.0.19, Node 26, npm and Xcode, connect both devices to the same Tailscale network. Sign in to Xcode, enable Developer Mode on the iPhone and connect it to your Mac. From this checkout run
