@@ -14,7 +14,19 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(app.buttons["Connect to Mac"].waitForExistence(timeout: 8))
         app.buttons["Connect to Mac"].tap()
         XCTAssertTrue(app.buttons["Sync now"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.switches.containing(NSPredicate(format: "label CONTAINS 'Selected'")).firstMatch.exists)
+        let book = app.switches.containing(NSPredicate(format: "label CONTAINS 'Other'")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 5))
+        book.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(book.value as? String, "1")
+        app.buttons["Sync now"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '1 question offline'")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        let context = app.buttons["Where we left off"]
+        XCTAssertTrue(context.waitForExistence(timeout: 5))
+        context.tap()
+        XCTAssertTrue(app.staticTexts["Should I take notes or start building?"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        XCTAssertTrue(context.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -32,14 +44,23 @@ final class WalkTests: XCTestCase {
         app.launch()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, "Pin protects an address")
+        if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
         app.buttons["Save answer"].tap()
+        XCTAssertTrue(app.buttons["Review walk"].waitForExistence(timeout: 5))
+        app.buttons["shelves"].tap()
+        XCTAssertTrue(app.buttons["Answer history"].waitForExistence(timeout: 4))
         app.buttons["Answer history"].tap()
         XCTAssertTrue(app.staticTexts["Pin protects an address"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
         app.buttons["Skip"].tap()
         app.buttons["Skip"].tap()
-        XCTAssertTrue(app.staticTexts["Walk complete"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["End walk"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["End walk"].tap()
+        XCTAssertTrue(app.staticTexts["On this iPhone"].waitForExistence(timeout: 5))
         app.buttons["Start another walk"].tap()
+        app.buttons["shelves"].tap()
         app.buttons["Sync with Mac"].tap()
         XCTAssertTrue(app.buttons["Connect to Mac"].waitForExistence(timeout: 5))
     }

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import LatentMemory
 
 final class DeviceTests: XCTestCase {
@@ -36,6 +37,9 @@ final class DeviceTests: XCTestCase {
         XCTAssertNil(resumed.card)
         XCTAssertEqual(resumed.store.attempts.map(\.transcript), ["First draft", "Still working on this"])
         XCTAssertEqual(resumed.store.pendingCount, 0)
+        XCTAssertEqual(resumed.held.count, 2)
+        resumed.finish()
+        XCTAssertTrue(resumed.held.isEmpty)
         resumed.begin(resumed.shelf)
         XCTAssertEqual(resumed.card?.id, "demo-borrow")
     }
@@ -99,7 +103,17 @@ final class DeviceTests: XCTestCase {
         let restored = Walk(store: WalkStore(directory: directory))
         XCTAssertEqual(restored.draft?.text, answer)
         restored.advance(saving: true)
-        XCTAssertEqual(restored.store.pendingCount, 1)
+        XCTAssertEqual(restored.store.pendingCount, 0)
+        let midWalk = try await restored.store.upload()
+        XCTAssertEqual(midWalk, 0)
+        let submitted = try XCTUnwrap(restored.held.first)
+        try restored.store.revise(submitted.id, text: "A temporary revision")
+        let review = Walk(store: WalkStore(directory: directory))
+        XCTAssertEqual(review.held.first?.transcript, "A temporary revision")
+        try review.store.revise(submitted.id, text: answer)
+        review.finish()
+        XCTAssertEqual(review.store.pendingCount, 1)
+        XCTAssertThrowsError(try review.store.revise(submitted.id, text: "Too late"))
         let reopened = WalkStore(directory: directory)
         XCTAssertEqual(reopened.attempts.first?.transcript, answer)
         XCTAssertEqual(reopened.subscriptions, ["Selected"])
@@ -110,5 +124,83 @@ final class DeviceTests: XCTestCase {
         XCTAssertEqual(repeated, 0)
         XCTAssertEqual(reopened.pendingCount, 0)
         XCTAssertEqual(reopened.attempts.count, 1)
+    }
+}
+
+extension DeviceTests {
+    @MainActor
+    func testTwoIdenticalPromptsAndAnInterruptedAppend() throws {
+        let questions = ["one-123456", "two-123456"].map { thread in
+            Card(id: thread, notebook: "Product", prompt: "What now?", createdAt: "", threadId: thread)
+        }
+        let store = WalkStore(demoCards: questions, directory: directory)
+        let walk = Walk(store: store)
+        XCTAssertNotEqual(walk.source(Shelf(questions[0])), walk.source(Shelf(questions[1])))
+        walk.edit("First response")
+        walk.advance(saving: true)
+        walk.choose(questions[1])
+        let clip = try store.newRecordingURL()
+        try Data("original".utf8).write(to: clip)
+        let missing = try store.newRecordingURL()
+        let draft = Draft(cardId: questions[1].id, sessionId: walk.session, text: "An earlier edit",
+                          recordingURL: missing, previousRecordings: [clip], pendingFrom: 1)
+        try store.saveDraft(draft)
+        let reopened = Walk(store: WalkStore(demoCards: questions, directory: directory))
+        XCTAssertEqual(reopened.card, questions[1])
+        XCTAssertTrue(reopened.controls.retry)
+        reopened.discardLastClip()
+        XCTAssertEqual(reopened.draft?.clips, [clip])
+        XCTAssertTrue(reopened.controls.save)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: clip.path))
+        reopened.advance(saving: true)
+        XCTAssertEqual(reopened.held.map(\.cardId), questions.map(\.id))
+        XCTAssertEqual(reopened.held.map(\.transcript), ["First response", "An earlier edit"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: clip.path))
+        XCTAssertTrue(reopened.available.isEmpty)
+    }
+
+    @MainActor
+    func testRecordingLayoutAndQueuedResolution() throws {
+        let prompt = "What should I do with a “maybe”?"
+        let question = Card(id: "first", notebook: "Recorder", prompt: prompt, createdAt: "", threadId: "design")
+        var later = Card(id: "other", notebook: "Recorder", prompt: "When?", createdAt: "", threadId: "design")
+        let recall = Card(id: "recall", notebook: "Recorder", prompt: prompt, createdAt: "")
+        let store = WalkStore(demoCards: [question, later, recall], directory: directory)
+        let walk = Walk(store: store)
+        XCTAssertNotEqual(walk.source(Shelf(recall)), walk.source(Shelf(question)))
+        walk.started = .now
+        XCTAssertTrue(walk.controls.stop)
+        XCTAssertFalse(walk.controls.skip)
+        let view = ReviewView(walk: walk, store: store)
+            .font(.outfit(17, 430)).frame(width: 390, height: 760)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        let image = try XCTUnwrap(renderer.uiImage)
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "Ripple"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        walk.started = nil
+        walk.edit("Keep it tentative.")
+        later.resolved = true
+        let updated = WalkStore(demoCards: [question, later, recall], directory: directory)
+        let reopened = Walk(store: updated)
+        XCTAssertEqual(reopened.draft?.text, "Keep it tentative.")
+        reopened.advance(saving: true)
+        XCTAssertNil(reopened.card)
+    }
+
+    @MainActor
+    func testRestoreSkipsClosedQuestionUnlessAnswerStarted() throws {
+        var card = Card(id: "a", notebook: "App", prompt: "Keep it?", createdAt: "", threadId: "walk")
+        let store = WalkStore(demoCards: [card], directory: directory)
+        let walk = Walk(store: store)
+        XCTAssertEqual(walk.card, card)
+        card.resolved = true
+        let after = Walk(store: WalkStore(demoCards: [card], directory: directory))
+        XCTAssertNil(after.card)
+        walk.edit("I changed my mind.")
+        let started = Walk(store: WalkStore(demoCards: [card], directory: directory))
+        XCTAssertEqual(started.draft?.text, "I changed my mind.")
     }
 }

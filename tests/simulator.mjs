@@ -39,7 +39,8 @@ const answer = Array.from({length: 30}, (_, i) =>
   `Request ${i + 1} — if the seat is still available, I’ll reserve it in one transaction. ` +
   'A retry must return the same reservation.').join('\n\n')
 store.add({notebook: 'Selected', prompt, context: 'Test only'})
-store.add({notebook: 'Other', prompt: 'Leave this one on the Mac.'})
+store.ask({notebook: 'Other', prompt: 'What should I do with a “maybe”?', threadId: 'recorder',
+  quote: 'Keep building the recorder.', reason: 'Should I take notes or start building?'})
 buildSpeechHost()
 const server = syncServer(store, token, simulatorSpeech)
 const tail = syncServer(store, token)
