@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node serve.ts",
     "check": "tsc --noEmit",
-    "test": "node --test fixture.test.ts"
+    "test": "node --test *.test.ts"
   },
   "dependencies": {
     "@atproto/pds": "0.7.3",
