@@ -256,3 +256,100 @@ test('setup refuses unrelated folders and symlinks', t => {
   assert.throws(() => store.add({prompt: 'Do not write through the link.'}))
   assert.equal(readdirSync(home).filter(f => f.endsWith('.json')).length, 0)
 })
+
+const deferred = {
+  threadId: 'build-recorder', notebook: 'Mobile', prompt: 'When can I use your answers?',
+  quote: 'Leave decisions for my walk.', reason: 'Should I wait for the whole walk?',
+}
+
+test('two threads can ask the same thing in one notebook and see only their own answers', async t => {
+  const {store} = setup(t)
+  const original = store.add({notebook: deferred.notebook, prompt: deferred.prompt, context: 'Mac only'})
+  const a = store.ask(deferred)
+  const b = store.ask({...deferred, threadId: 'checkout'})
+  const open = store.ask({...deferred, prompt: 'What should I do with a maybe?', brief: 'One last point.'})
+  assert.deepEqual(store.ask(deferred), a)
+  assert.throws(() => store.ask({...deferred, quote: 'different'}), /different background/)
+  assert.notEqual(a.id, b.id)
+  assert.deepEqual(store.find().map(q => q.id), [original.id])
+  assert.deepEqual(store.find({threadId: a.threadId, query: 'last point'}).map(q => q.id), [open.id])
+  assert.equal(store.notebooks()[0].count, 4)
+  const server = syncServer(store, 'secret').listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1/'
+  const headers = {authorization: 'Bearer secret', 'content-type': 'application/json'}
+  const send = (id: string, cardId: string) => fetch(base + 'attempts', {
+    method: 'POST', headers, body: JSON.stringify({...answer, id, cardId}),
+  })
+  const page = async () => {
+    const response = await fetch(base + 'cards?notebook=Mobile', {headers})
+    const {cards} = await response.json() as {cards: Array<{
+      id: string, context: string, quote?: string, resolved?: boolean, readAt?: string | null,
+    }>}
+    assert.equal(cards.length, 4)
+    assert.ok(cards.every(q => q.context === ''))
+    return new Map(cards.map(q => [q.id, q]))
+  }
+  assert.equal((await page()).get(a.id)?.quote, deferred.quote)
+  for (const res of await Promise.all([send('a', a.id), send('b', b.id), send('a', a.id)])) {
+    assert.equal(res.status, 200)
+  }
+  assert.equal((await send('a', b.id)).status, 409)
+  assert.equal((await send('a', original.id)).status, 409)
+  assert.deepEqual(store.review(), [])
+  assert.deepEqual(store.sessions(), [])
+  assert.deepEqual(store.review({sessionId: answer.sessionId, threadId: a.threadId}).map(r => r.id), ['a'])
+  assert.deepEqual(store.review({threadId: b.threadId, cardId: a.id}), [])
+  assert.deepEqual(store.review({threadId: b.threadId}).map(r => r.id), ['b'])
+  const synced = await page()
+  assert.equal(synced.get(a.id)?.resolved, true)
+  assert.equal(synced.get(a.id)?.readAt, null)
+  assert.equal(synced.get(open.id)?.resolved, false)
+  const scoped = {threadId: a.threadId, attemptId: 'a'}
+  assert.throws(() => store.markRead({...scoped, threadId: b.threadId}), /Unknown reply/)
+  assert.throws(() => store.resolve({...scoped, cardId: b.id}))
+  assert.throws(() => store.resolve({...scoped, cardId: open.id, attemptId: 'b'}))
+  const receipt = store.markRead(scoped)
+  assert.deepEqual(store.markRead(scoped), receipt)
+  assert.equal((await page()).get(a.id)?.readAt, receipt.readAt)
+  assert.equal(store.sessions({threadId: a.threadId})[0].pending, 0)
+  assert.equal(store.sessions({threadId: b.threadId})[0].pending, 1)
+  const resolved = store.resolve({...scoped, cardId: open.id})
+  assert.deepEqual(store.resolve({...scoped, cardId: open.id}), resolved)
+  assert.equal((await page()).get(open.id)?.resolved, true)
+  assert.equal(store.review({threadId: a.threadId}).length, 1)
+  assert.equal(store.review({threadId: a.threadId, pending: true}).length, 0)
+  // A second phone can reconnect with a distinct off-line answer. The original read
+  // receipt still belongs to the first reply.
+  assert.equal((await send('second', a.id)).status, 200)
+  assert.equal((await page()).get(a.id)?.readAt, null)
+  assert.deepEqual(store.review({threadId: a.threadId, pending: true}).map(r => r.id), ['second'])
+})
+
+test('Git restore retains the prompt, transcript, receipt and related question without duplicating text', t => {
+  const {home, store} = setup(t)
+  const folder = join(home, 'Portable')
+  store.library.setup(folder, true)
+  const q = store.ask(deferred)
+  const next = store.ask({...deferred, prompt: 'Should we wait?'})
+  const scope = {threadId: q.threadId}
+  store.accept({...answer, cardId: q.id})
+  store.markRead({...scope, attemptId: answer.id})
+  store.resolve({...scope, attemptId: answer.id, cardId: next.id})
+  store.library.snapshot()
+  const clone = join(home, 'Clone')
+  execFileSync('git', ['clone', '-q', '--no-local', folder, clone])
+  assert.equal(readdirSync(join(clone, 'replies')).length, 1)
+  const restored = openStore(join(home, 'new.sqlite'))
+  t.after(() => restored.close())
+  restored.library.setup(clone, false)
+  assert.deepEqual(restored.find(scope), store.find(scope))
+  assert.deepEqual(restored.review(scope), store.review(scope))
+  assert.deepEqual(restored.review({...scope, pending: true}), [])
+  assert.equal(restored.review(scope)[0].transcript, answer.transcript)
+  assert.partialDeepStrictEqual(restored.review(scope)[0], {quote: deferred.quote})
+  assert.deepEqual(restored.cardsForSync(q.notebook), store.cardsForSync(q.notebook))
+  assert.equal(restored.ask(deferred).id, q.id)
+  assert.doesNotThrow(() => restored.library.snapshot())
+})

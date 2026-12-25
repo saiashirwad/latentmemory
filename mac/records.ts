@@ -7,7 +7,17 @@ const base = {id: Text, createdAt: Timestamp}
 export const Card = Schema.Struct({...base, notebook: Text, prompt: Text, context: Schema.String})
 export const Attempt = Schema.Struct({...base, sessionId: Text, cardId: Text, transcript: Text})
 export const Assessment = Schema.Struct({...base, attemptId: Text, feedback: Text})
-export const tables = {cards: Card, attempts: Attempt, assessments: Assessment}
+export const Question = Schema.Struct({
+  ...base, notebook: Text, threadId: Text, prompt: Text, quote: Text, reason: Text, brief: Schema.String,
+})
+// A receipt is keyed by the reply it acknowledges. A resolution is keyed
+// by the other question that reply covers. Neither duplicates a transcript.
+export const Receipt = Schema.Struct(base)
+export const Resolution = Schema.Struct({...base, attemptId: Text})
+export const tables = {
+  cards: Card, attempts: Attempt, assessments: Assessment,
+  questions: Question, replies: Attempt, receipts: Receipt, resolutions: Resolution,
+}
 export type Table = keyof typeof tables
 export type Row = (typeof tables)[Table]['Type']
 

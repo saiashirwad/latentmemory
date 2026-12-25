@@ -3,12 +3,16 @@ import {pairing} from './pairing.ts'
 import {DatabaseSync} from 'node:sqlite'
 
 import {Schema} from 'effect'
+import {handoff} from './handoff.ts'
 import {library} from './library.ts'
-import {Attempt, InputError, type Card, type Assessment} from './records.ts'
+import {Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
 
-type Page = {limit?: number, offset?: number}
+type Page = {limit?: number, offset?: number, threadId?: string}
 type Search = Page & {notebook?: string, query?: string}
 type Review = Page & {sessionId?: string, cardId?: string, pending?: boolean}
+
+type Reply = typeof Attempt.Type & Omit<typeof Question.Type, 'id' | 'createdAt'> & {readAt: string | null}
+type Evaluation = typeof Attempt.Type & Pick<typeof Card.Type, 'notebook' | 'prompt' | 'context'>
 
 export type Store = ReturnType<typeof openStore>
 
@@ -59,27 +63,35 @@ export function openStore(path: string) {
   const feedback = db.prepare('SELECT * FROM assessments WHERE attemptId = ? ORDER BY rowid')
 
   const archive = library(db)
+  const {ask, questions, markRead, resolve} = handoff(db, archive)
   return {
+    ask, markRead, resolve,
     library: archive,
     pairing: pairing(db),
     close: () => db.close(),
     notebooks: () => db.prepare(`
-      SELECT notebook AS name, count(*) AS count FROM cards GROUP BY notebook ORDER BY notebook
+      SELECT notebook AS name, count(*) AS count FROM (
+        SELECT notebook FROM cards UNION ALL SELECT notebook FROM questions
+      ) GROUP BY notebook ORDER BY notebook
     `).all(),
     // The phone gets presentation content only. A recall card’s context
     // can contain the solution or the agent’s private grading notes.
     cardsForSync(notebook: string) {
-      return db.prepare(`
+      const cards = db.prepare(`
         SELECT id, notebook, prompt, '' AS context, createdAt FROM cards WHERE notebook = ? ORDER BY rowid
       `).all(notebook)
+      const asks = questions('notebook', notebook).map(({coveredBy, ...q}) => ({...q, context: ''}))
+      return [...cards, ...asks]
     },
-    find({notebook, query = '', limit, offset = 0}: Search = {}) {
-      const cards = notebook == null
-        ? db.prepare('SELECT * FROM cards ORDER BY rowid').all()
-        : db.prepare('SELECT * FROM cards WHERE notebook = ? ORDER BY rowid').all(notebook)
-      const matches = query ? cards.filter(card => [card.prompt, card.context, card.notebook].some(
-        part => String(part).toLowerCase().includes(query.toLowerCase())
-      )) : cards
+    find({notebook, threadId, query = '', limit, offset = 0}: Search = {}) {
+      const cards = threadId !== undefined
+        ? questions('threadId', threadId).filter(q => notebook == null || q.notebook === notebook)
+        : db.prepare('SELECT * FROM cards WHERE (? IS NULL OR notebook = ?) ORDER BY rowid')
+          .all(notebook ?? null, notebook ?? null)
+      const needle = query.toLowerCase()
+      const matches = needle ? cards.filter((card: Record<string, unknown>) =>
+        [card.prompt, card.context, card.notebook, card.quote, card.reason, card.brief]
+          .some(part => typeof part === 'string' && part.toLowerCase().includes(needle))) : cards
       return matches.slice(offset, limit === undefined ? undefined : offset + limit)
     },
     add({notebook = 'Inbox', prompt, context = ''}: {notebook?: string, prompt: string, context?: string}) {
@@ -97,21 +109,44 @@ export function openStore(path: string) {
       const attempt = Schema.decodeUnknownOption(Attempt, {onExcessProperty: 'error'})(input)
       if (attempt._tag === 'None') throw new InputError('Expected id, sessionId, cardId, transcript and an ISO 8601 createdAt')
       const {id, sessionId, cardId, transcript, createdAt} = attempt.value
-      if (!db.prepare('SELECT 1 FROM cards WHERE id = ?').get(cardId)) throw new InputError('Unknown card', 404)
+      const oneOff = !!db.prepare('SELECT 1 FROM questions WHERE id = ?').get(cardId)
+      if (!oneOff && !db.prepare('SELECT 1 FROM cards WHERE id = ?').get(cardId)) throw new InputError('Unknown card', 404)
+      const table = oneOff ? 'replies' : 'attempts'
+      const other = oneOff ? 'attempts' : 'replies'
+      if (db.prepare(`SELECT 1 FROM ${other} WHERE id = ?`).get(id)) {
+        throw new InputError('Attempt ID already has a different answer or metadata', 409)
+      }
       // A retry repairs the file too, even if the previous process died after SQLite committed.
-      const result = db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING')
+      const result = db.prepare(`INSERT INTO ${table} VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
         .run(id, sessionId, cardId, transcript, createdAt)
       if (!result.changes) {
-        const existing = byId.get(id)!
+        const existing = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id)!
         if (Object.entries(attempt.value).some(([key, value]) => value !== existing[key])) {
           throw new InputError('Attempt ID already has a different answer or metadata', 409)
         }
       }
-      archive.write('attempts', attempt.value)
+      archive.write(table, attempt.value)
       return {id}
     },
-    sessions: ({limit = -1, offset = 0}: Page = {}) => sessions.all(limit, offset),
-    review({sessionId, cardId, pending = false, limit = -1, offset = 0}: Review = {}) {
+    sessions({threadId, limit = -1, offset = 0}: Page = {}) {
+      if (threadId === undefined) return sessions.all(limit, offset)
+      return db.prepare(`
+        SELECT sessionId, count(*) AS total, max(datetime(createdAt, 'subsec')) AS lastAttempt,
+          sum(readAt IS NULL) AS pending
+        FROM threadReplies WHERE threadId = ? GROUP BY sessionId
+        ORDER BY lastAttempt DESC, max(sequence) DESC LIMIT ? OFFSET ?
+      `).all(threadId, limit, offset)
+    },
+    review({threadId, sessionId, cardId, pending = false, limit = -1, offset = 0}: Review = {}) {
+      if (threadId !== undefined) {
+        return db.prepare(`
+          SELECT * FROM threadReplies WHERE threadId = ?
+            AND (? IS NULL OR sessionId = ?) AND (? IS NULL OR cardId = ?)
+            AND (? = 0 OR readAt IS NULL)
+          ORDER BY julianday(createdAt), sequence LIMIT ? OFFSET ?
+        `).all(threadId, sessionId ?? null, sessionId ?? null, cardId ?? null, cardId ?? null, Number(pending), limit, offset)
+          .map(({sequence, ...reply}) => reply as Reply)
+      }
       if (!sessionId && !cardId && !pending) sessionId = sessions.get(1, 0)?.sessionId as string | undefined
       const rows = db.prepare(`
         SELECT a.*, c.notebook, c.prompt, c.context FROM attempts a JOIN cards c ON c.id = a.cardId
@@ -119,7 +154,7 @@ export function openStore(path: string) {
           AND (? = 0 OR NOT EXISTS(SELECT 1 FROM assessments WHERE attemptId = a.id))
         ORDER BY julianday(a.createdAt), a.rowid LIMIT ? OFFSET ?
       `).all(sessionId ?? null, sessionId ?? null, cardId ?? null, cardId ?? null, Number(pending), limit, offset)
-      return rows.map(row => ({...row as typeof Attempt.Type, assessments: feedback.all(row.id)}))
+      return rows.map(row => ({...row as Evaluation, assessments: feedback.all(row.id) as typeof Assessment.Type[]}))
     },
     assess({attemptId, feedback}: {attemptId: string, feedback: string}) {
       if (!byId.get(text(attemptId, 'attemptId'))) throw new InputError('Unknown attempt')
