@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { json } from 'node:stream/consumers'
 import { assureValidCreationOp, def, formatDidDoc, type DidDocument } from '@did-plc/lib'
+import { approve } from './consent.ts'
 
 process.env.LOG_ENABLED = '0'
 const { PDS } = await import('@atproto/pds')
@@ -14,12 +15,21 @@ const host = '127.0.0.1'
 const port = Number(process.env.LM_TEST_PDS_PORT ?? 25836)
 const secret = () => randomBytes(32).toString('hex')
 
+type Consent = { path: string, authorize?: (url: string) => Promise<{ redirect: string }> }
+
 // Keep these identities off the public PLC directory. Only genesis and lookup
 // are needed. The PDS still signs its DID operation and creates the repository.
-function createDirectory() {
+function createDirectory(consent?: Consent) {
   const docs = new Map<string, DidDocument>()
   return createServer(async (req, res) => {
     try {
+      if (consent?.authorize && req.method === 'POST' && req.url === consent.path) {
+        const { url } = await json(req) as { url: string }
+        const result = await consent.authorize(url)
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        res.end(JSON.stringify(result))
+        return
+      }
       const did = decodeURIComponent(req.url!.slice(1))
       if (req.method === 'POST' && !docs.has(did)) {
         const data = await assureValidCreationOp(did, def.operation.parse(await json(req)))
@@ -40,7 +50,10 @@ function createDirectory() {
 async function main() {
   const dir = await mkdtemp(join(tmpdir(), 'lm-pds-'))
   try {
-    await using directory = createDirectory().listen(0, host)
+    const consent: Consent | undefined = process.env.LM_TEST_PDS_OAUTH === '1'
+      ? { path: '/' + secret() + '/consent' }
+      : undefined
+    await using directory = createDirectory(consent).listen(0, host)
     await once(directory, 'listening')
     const plcPort = (directory.address() as AddressInfo).port
     const plcDirectoryUrl = 'http://' + host + ':' + plcPort
@@ -76,8 +89,13 @@ async function main() {
     })
     if (!response.ok) throw new Error('Account creation failed ' + await response.text())
     const { did } = await response.json()
+    const consentURL = consent && plcDirectoryUrl + consent.path
+    if (consent) {
+      consent.authorize = url => approve({ port: pdsPort, identifier, password, did }, url)
+    }
     const path = join(dir, 'credentials.json')
-    await writeFile(path, JSON.stringify({ service, identifier, password, did, plcDirectoryUrl }), { mode: 0o600 })
+    const credentials = { service, identifier, password, did, plcDirectoryUrl, consentURL }
+    await writeFile(path, JSON.stringify(credentials), { mode: 0o600 })
     console.log(path)
     await Promise.race([once(process, 'SIGTERM'), once(process, 'SIGINT')])
   } finally {

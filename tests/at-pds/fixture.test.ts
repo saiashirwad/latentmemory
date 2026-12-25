@@ -4,23 +4,34 @@ import { once } from 'node:events'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
+import {
+  buildAtprotoLoopbackClientMetadata, NodeOAuthClient, requestLocalLock,
+  type NodeSavedSession, type NodeSavedState,
+} from '@atproto/oauth-client-node'
 
-test('only the full test session can read the personal record', { timeout: 30_000 }, async (t) => {
+async function fixture(t: TestContext, oauth: boolean) {
   const server = spawn(process.execPath, [join(import.meta.dirname, 'serve.ts')], {
-    env: { ...process.env, LM_TEST_PDS_PORT: '0' },
+    env: { ...process.env, LM_TEST_PDS_PORT: '0', LM_TEST_PDS_OAUTH: oauth ? '1' : '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = once(server, 'exit')
   t.after(async () => {
-    if (server.exitCode === null) server.kill('SIGTERM')
-    await exited
+    server.kill('SIGTERM')
+    const [code] = await exited
+    assert.equal(code, 0)
+    if (path) await assert.rejects(stat(path), { code: 'ENOENT' })
   })
   const lines = createInterface({ input: server.stdout })
   const { value: path } = await lines[Symbol.asyncIterator]().next()
   assert.ok(path, 'PDS did not return the path to test credentials')
   assert.equal((await stat(path)).mode & 0o777, 0o600)
-  const { service, identifier, password, did } = JSON.parse(await readFile(path, 'utf8'))
+  return JSON.parse(await readFile(path, 'utf8'))
+}
+
+test('public and app-password sessions cannot read personal records', { timeout: 30_000 }, async (t) => {
+  const { service, identifier, password, did, consentURL } = await fixture(t, false)
+  assert.equal(consentURL, undefined)
   assert.match(service, /^http:\/\/127\.0\.0\.1:\d+$/)
 
   async function call(name: string, body: object, token?: string) {
@@ -53,9 +64,44 @@ test('only the full test session can read the personal record', { timeout: 30_00
   assert.equal((await (await fetch(read)).json()).error, 'AuthMissing')
   const publicRead = base + 'repo.listRecords?' + new URLSearchParams({ repo: did, collection })
   assert.deepEqual((await (await fetch(publicRead)).json()).records, [])
+})
 
-  server.kill('SIGTERM')
-  const [code] = await exited
-  assert.equal(code, 0)
-  await assert.rejects(stat(path), { code: 'ENOENT' })
+function memory<T>() {
+  const map = new Map<string, T>()
+  return {
+    get: (key: string) => map.get(key),
+    set: (key: string, value: T) => { map.set(key, value) },
+    del: (key: string) => { map.delete(key) },
+  }
+}
+
+test('OAuth grants access to one personal Space', { timeout: 30_000 }, async t => {
+  const { did, plcDirectoryUrl, consentURL, identifier } = await fixture(t, true)
+  const scope = 'atproto space:test.local.oauth?skey=personal&manage=create&action=read_self&action=create&collection=test.local.message'
+  const clientMetadata = buildAtprotoLoopbackClientMetadata({
+    scope, redirect_uris: ['http://127.0.0.1:6001/callback'],
+  })
+  await using client = new NodeOAuthClient({
+    clientMetadata, allowHttp: true, plcDirectoryUrl, requestLock: requestLocalLock,
+    handleResolver: { resolve: async handle => { assert.equal(handle, identifier); return did } },
+    stateStore: memory<NodeSavedState>(), sessionStore: memory<NodeSavedSession>(),
+  })
+  const consent = (url: string) => fetch(consentURL, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }),
+  })
+  assert.equal((await consent('https://example.org/oauth/authorize')).status, 400)
+  const login = await client.authorize(did, { scope })
+  const result = await consent(login.href)
+  assert.ok(result.ok)
+  const { redirect } = await result.json()
+  const { session } = await client.callback(new URL(redirect).searchParams)
+  assert.equal(session.did, did)
+  const create = (skey: string) => session.fetchHandler('/xrpc/com.atproto.space.createSpace', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      spaceType: 'test.local.oauth', skey, policy: { $type: 'com.atproto.personalspace.policy' },
+    }),
+  })
+  assert.equal((await create('personal')).status, 200)
+  assert.equal((await create('another')).status, 403)
 })

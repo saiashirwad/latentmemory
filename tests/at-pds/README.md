@@ -25,3 +25,20 @@ or Bluesky AppView is involved. The PDS issues its own OAuth URLs at
 The integration test checks that a full test session can create and read a
 personal Space, that anonymous and app-password sessions cannot read it, and
 that the collection stays empty in the public repository.
+
+## Exercising a real OAuth grant
+
+```sh
+LM_TEST_PDS_OAUTH=1 LM_TEST_PDS_PORT=0 node serve.ts
+```
+
+This opt-in mode adds a one-account consent helper. Its unguessable URL is
+in the private file as `consentURL`. Keep it private. The client uses the
+local PLC directory to resolve the synthetic DID and requests a scoped
+grant from the local issuer. POST `{"url":"<authorization URL>"}` to
+`consentURL`. The helper simulates the browser on this PDS only. It loads
+the authorization page, signs in the generated account and accepts the
+consent screen. Its response contains `redirect`, the resulting IPv4
+loopback callback URL. The client still needs to check the callback,
+exchange the code and sign DPoP proofs. No redirect is followed by the
+helper. The OAuth test also verifies that another Space key is forbidden.
