@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {execFile, execFileSync, spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {copyFileSync, mkdtempSync, readdirSync, rmSync, unlinkSync} from 'node:fs'
+import {copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {promisify} from 'node:util'
 import {tmpdir} from 'node:os'
@@ -26,7 +26,19 @@ const token = randomBytes(32).toString('base64url')
 const home = mkdtempSync(tmpdir() + '/lm-simulator-')
 const store = openStore(home + '/memory.sqlite')
 store.library.setup(home + '/Library', true)
-store.add({notebook: 'Selected', prompt: 'Tell me what changed.', context: 'Test only'})
+const prompt = [
+  'A concert goes on sale at noon. Ten thousand people open the same seating chart at once.',
+  'Two of them tap the last available seat within milliseconds of each other.',
+  'Walk me through the reservation, payment, and confirmation steps. Where would you store the source of truth?',
+  'What happens if the bank accepts the payment but your server times out, the hold expires,',
+  'and the customer retries from a second device? Explain which operations must be consistent',
+  'and which can tolerate a delay.',
+].join(' ')
+// Differentiate every paragraph so that truncation, duplication, and reordering all fail.
+const answer = Array.from({length: 30}, (_, i) =>
+  `Request ${i + 1} — if the seat is still available, I’ll reserve it in one transaction. ` +
+  'A retry must return the same reservation.').join('\n\n')
+store.add({notebook: 'Selected', prompt, context: 'Test only'})
 store.add({notebook: 'Other', prompt: 'Leave this one on the Mac.'})
 buildSpeechHost()
 const server = syncServer(store, token, simulatorSpeech)
@@ -49,7 +61,9 @@ try {
   }
   const qr = execFileSync('swift', ['tests/terminal-qr.swift'], {input: terminal}).toString('base64')
   console.log('Testing terminal QR over ' + (ip ? 'the Mac’s Tailscale address' : 'loopback'))
-  for (const [name, value] of Object.entries({LM_FIXTURE_URL: url, LM_FIXTURE_TOKEN: token, LM_FIXTURE_QR: qr})) {
+  const fixture = {LM_FIXTURE_URL: url, LM_FIXTURE_TOKEN: token, LM_FIXTURE_QR: qr,
+    LM_FIXTURE_PROMPT: prompt, LM_FIXTURE_ANSWER: answer}
+  for (const [name, value] of Object.entries(fixture)) {
     execFileSync('plutil', ['-insert', 'DeviceTests.EnvironmentVariables.' + name, '-string', value, plan])
   }
   execFileSync('plutil', ['-insert', 'WalkTests.EnvironmentVariables.LM_FIXTURE_LINK', '-string',
@@ -60,11 +74,14 @@ try {
   assert.equal(exitCode, 0, 'Xcode tests did not pass')
   const attempts = store.review({pending: true})
   assert.equal(attempts.length, 1)
-  assert.equal(attempts[0].transcript, 'This came from Simulator.')
+  assert.equal(attempts[0].prompt, prompt)
+  assert.equal(attempts[0].transcript, answer)
   assert.equal(attempts[0].notebook, 'Selected')
   assert.equal(store.pairing.list().length, 2)
   assert.ok(store.pairing.list().every(device => device.lastSeen))
-  assert.equal(readdirSync(home + '/Library/attempts').length, 1)
+  const files = readdirSync(home + '/Library/attempts')
+  assert.equal(files.length, 1)
+  assert.equal(JSON.parse(readFileSync(home + '/Library/attempts/' + files[0], 'utf8')).transcript, answer)
   console.log('PASS  Terminal QR, URL handoff, Keychain, selective sync, restart, one portable answer')
 } finally {
   unlinkSync(plan)
