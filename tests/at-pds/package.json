@@ -1,0 +1,20 @@
+{
+  "name": "latentmemory-at-pds",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "start": "node serve.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test fixture.test.ts"
+  },
+  "dependencies": {
+    "@atproto/pds": "0.7.3",
+    "@did-plc/lib": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}
