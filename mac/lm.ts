@@ -8,6 +8,7 @@ import {LoginError} from './personal-oauth.ts'
 import {space, spaceAgent} from './at-space.ts'
 import {bundleId, installIPhone} from './iphone.ts'
 import {InputError} from './records.ts'
+import {configureExecutor} from './executor.ts'
 
 process.umask(0o077)
 const [command, ...args] = process.argv.slice(2)
@@ -34,6 +35,7 @@ function help() {
   console.log([
     'Latent Memory · personal AT Space',
     '  lm login <handle>  ·  setup  ·  logout  ·  status  ·  export  ·  mcp-config  ·  mcp',
+    '  lm executor [handle]  ·  connect this Mac’s sign-in to local Executor',
     '  lm iphone [--team <id>] [--device <udid>]',
     ...actions.map(({usage}) => '  lm ' + usage),
   ].join('\n'))
@@ -74,14 +76,24 @@ async function main() {
         new InputError('Could not install the Spaces app. Check Xcode signing and device access.'))))
     return print({installed: bundleId})
   }
+  const server = {command: process.execPath, args: [import.meta.filename, 'mcp'], env: {LM_AT_HOME: authHome}}
+  if (command === 'executor') {
+    if (args[0] === '--help') return console.log('lm executor [handle] — register or verify this Mac’s MCP server in local Executor.')
+    if (args.length > 1) throw new InputError('Usage: lm executor [handle]')
+    if (fixture) throw new InputError('Unset LM_AT_FIXTURE before connecting Executor.')
+    await using auth = oauth()
+    const firstLogin = !auth.active()
+    const session = args.length ? await auth.login(args[0].replace(/^@/, '')) : await auth.restore()
+    await Effect.runPromise(space(session).open(firstLogin))
+    return print(await Effect.runPromise(configureExecutor(server, commands.map(entry => entry.tool.name))))
+  }
   if (!item && !['mcp', 'mcp-config', 'setup', 'export', 'status', 'login', 'logout'].includes(command)) {
     throw new InputError('Unknown command. Run lm --help.')
   }
   if (!item && args.length !== Number(command === 'login')) throw new InputError('Run lm --help for usage.')
   if (command === 'mcp-config') {
-    const env = fixture ? {LM_AT_FIXTURE: resolve(fixture)} : {LM_AT_HOME: authHome}
-    const server = {command: process.execPath, args: [import.meta.filename, 'mcp'], env}
-    return print({mcpServers: {'latentmemory': server}})
+    const env = fixture ? {LM_AT_FIXTURE: resolve(fixture)} : server.env
+    return print({mcpServers: {latentmemory: {...server, env}}})
   }
   const fields = item && parse(item)
   async function run(account: Account) {
