@@ -1,6 +1,6 @@
 import {resolve} from 'node:path'
 import {parseArgs} from 'node:util'
-import {NodeRuntime} from '@effect/platform-node'
+import {NodeRuntime, NodeServices} from '@effect/platform-node'
 import {Cause, Effect, String as Str} from 'effect'
 import {commands, serveAgent} from './agent.ts'
 import {authHome, fixtureAccount, library, oauth, type Account} from './at-auth.ts'
@@ -138,6 +138,7 @@ const program = Effect.gen(function*() {
 // Only user-facing errors go to stderr. The MCP transport owns stdout.
 NodeRuntime.runMain(program.pipe(
   Effect.scoped,
+  Effect.provide(NodeServices.layer),
   Effect.tapCause(cause => Effect.sync(() => {
     if (Cause.hasInterruptsOnly(cause)) return
     const failure = Cause.squash(cause)

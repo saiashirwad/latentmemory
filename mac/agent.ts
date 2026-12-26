@@ -1,4 +1,3 @@
-import {NodeStdio} from '@effect/platform-node'
 import {Effect, Schema} from 'effect'
 import {McpProtocol, McpSchema, McpServer, Tool} from 'effect/ai'
 import {InputError, Text, study} from './records.ts'
@@ -111,5 +110,5 @@ export function serveAgent(dispatch: (command: string, args: unknown) => ReturnT
     protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18,
       McpProtocol.v2025_03_26, McpProtocol.v2024_11_05],
     onStdinEnd: 'drain', maxBufferSize: 4 * 1024 * 1024,
-  }).pipe(Effect.provide([McpServer.McpServer.layer, NodeStdio.layer]))
+  }).pipe(Effect.provide(McpServer.McpServer.layer))
 }
