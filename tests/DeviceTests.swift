@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 import SwiftUI
 @testable import LatentMemory
@@ -59,7 +60,7 @@ final class DeviceTests: XCTestCase {
             XCTAssertEqual(walk.shelf.label, name + " · Demo")
             XCTAssertEqual(walk.queue.count, count)
             XCTAssertTrue(walk.queue.allSatisfy { $0.sample && $0.notebook == name })
-            if name != "Rust" { XCTAssertTrue(walk.queue.allSatisfy { $0.reason?.isEmpty == false }) }
+            XCTAssertTrue(walk.queue.allSatisfy { $0.hint?.isEmpty == false })
             for card in walk.queue {
                 walk.edit("Thinking through " + card.id)
                 walk.advance(saving: true)
@@ -322,5 +323,39 @@ extension DeviceTests {
         walk.edit("I changed my mind.")
         let started = Walk(store: WalkStore(demoCards: [card], directory: directory))
         XCTAssertEqual(started.draft?.text, "I changed my mind.")
+    }
+}
+
+extension DeviceTests {
+    @MainActor
+    func testOfflineStudyRenderer() async throws {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 345, height: 720), configuration: config)
+        web.loadHTMLString(try XCTUnwrap(StudyMarkdown.page), baseURL: nil)
+        for _ in 0..<150 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        let seat = try XCTUnwrap(Card.samples.first { $0.id == "demo-seat" })
+        let drop = try XCTUnwrap(Card.samples.first { $0.id == "demo-drop" })
+        let source = try XCTUnwrap(seat.hint) + "\n\n" + XCTUnwrap(seat.answer) + "\n\n" + XCTUnwrap(drop.answer) + """
+
+        ![alt](https://example.invalid/leak)
+        [link](javascript:bad())
+        <img src=x onerror="window.pwned=1">
+        <script>window.pwned=1</script>
+
+        ```mermaid
+        invalid diagram
+        ```
+        """
+        let result = try await web.callAsyncJavaScript("""
+            const height = await window.renderStudy(source, 19)
+            const page = document.querySelector('main')
+            return [height > 300, page.querySelectorAll('svg').length === 3,
+                    page.querySelector('strong')?.innerText === 'Free',
+                    page.querySelector('pre code.language-mermaid')?.innerText.includes('invalid diagram'),
+                    !window.pwned && !page.querySelector('script,iframe,img,a,foreignObject,[href],[onload]'),
+                    page.scrollWidth <= 346, performance.getEntriesByType('resource').every(e => e.name.startsWith('data:'))]
+            """, arguments: ["source": source], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 7))
     }
 }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		015B353BBF57DB11A0A6B04E /* Hex-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 307C52F0B22F36D718A6126D /* Hex-LICENSE.txt */; };
+		02142723D3FE1985ADE5BFAA /* StudyMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943ACA52A4A1E09C60A6A432 /* StudyMarkdown.swift */; };
 		03632AFF600DA9700FB9BDD1 /* WalkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F03A475D55A6831B20666A5 /* WalkStore.swift */; };
 		0A5512525EB3E96C2E1B1E24 /* ATAuthOAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8492E73E88ED3FB3F08A548 /* ATAuthOAuth.swift */; };
 		0B716FE9956049947D901A52 /* ATAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6102F4787F0F91804582D929 /* ATAuth.swift */; };
@@ -80,6 +81,7 @@
 		72725B4335AA54C9CA608A66 /* DemoQuestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoQuestions.swift; sourceTree = "<group>"; };
 		7401D55A3D0416A92FD47142 /* HexSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HexSpeech.swift; sourceTree = "<group>"; };
 		9366D820F2D295389131872A /* Recording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recording.swift; sourceTree = "<group>"; };
+		943ACA52A4A1E09C60A6A432 /* StudyMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyMarkdown.swift; sourceTree = "<group>"; };
 		9FFCA6A40BBD5C05442DF20E /* Outfit-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Outfit-OFL.txt"; sourceTree = "<group>"; };
 		A0808919F8E8259761A18702 /* WalkSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkSheets.swift; sourceTree = "<group>"; };
 		A28741BE73D61292B7306D7B /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
@@ -171,6 +173,7 @@
 				4F962E1BEF49C9917BC465D1 /* Library.swift */,
 				C3B579E90B420DF6BC46B101 /* ReviewView.swift */,
 				1DDF926FE56D79E5784C82CC /* SpaceView.swift */,
+				943ACA52A4A1E09C60A6A432 /* StudyMarkdown.swift */,
 				BEE77797327FB6733CD5115B /* Walk.swift */,
 				A0808919F8E8259761A18702 /* WalkSheets.swift */,
 			);
@@ -197,6 +200,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A8E5E1DD2F58325228E73A93 /* Build configuration list for PBXNativeTarget "LatentMemory" */;
 			buildPhases = (
+				29050837A0AC3CBCDB0CF1F8 /* Bundle offline study renderer */,
 				A20A80D0879BF2DF99E389B7 /* Compile Blood */,
 				4DAB6EE94EDCEFBFFB1DECCE /* Sources */,
 				2E2EC2CF9A1D880AA283D128 /* Resources */,
@@ -308,6 +312,33 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		29050837A0AC3CBCDB0CF1F8 /* Bundle offline study renderer */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/renderer/render.ts",
+				"$(SRCROOT)/renderer/build.mjs",
+				"$(SRCROOT)/renderer/study.css",
+				"$(SRCROOT)/renderer/package.json",
+				"$(SRCROOT)/renderer/package-lock.json",
+				"$(SRCROOT)/scripts/build-study.sh",
+				"$(SRCROOT)/ios/Fonts/Outfit.ttf",
+				"$(SRCROOT)/ios/Fonts/DMMono.ttf",
+			);
+			name = "Bundle offline study renderer";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Study.html",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/build-study.sh\"";
+		};
 		5059AA00B719A07621E5D7AA /* Synthesize an offline speech sample */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -375,6 +406,7 @@
 				F0A721284B45750B6224CBD0 /* SimulatorSpeech.swift in Sources */,
 				B00A109669F424E0C5DFC85B /* Space.swift in Sources */,
 				80076F1EA264CF9E03676AD3 /* SpaceView.swift in Sources */,
+				02142723D3FE1985ADE5BFAA /* StudyMarkdown.swift in Sources */,
 				8D1F1C1A263186062E05764F /* VoiceRecorder.swift in Sources */,
 				161CF2C9C97D91C4C29A4CCA /* Walk.swift in Sources */,
 				88CC50F3AC3CC5377CE3BB1A /* WalkSheets.swift in Sources */,

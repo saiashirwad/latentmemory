@@ -1,0 +1,31 @@
+* { box-sizing: border-box }
+html, body { margin: 0; padding: 0; -webkit-text-size-adjust: 100% }
+main {
+  display: flow-root; font: 410 19px/1.4 Outfit, sans-serif; letter-spacing: -.012em;
+  color: #c8eae2; overflow-wrap: anywhere;
+}
+main > :first-child { margin-top: 0 }
+main > :last-child { margin-bottom: 0 }
+p, ul, ol { margin: 0 0 .8em }
+strong { font-weight: 580; color: #dbfff4 }
+ul, ol { padding-left: 1.25em }
+li { margin: .35em 0 }
+li::marker { color: #63f4bf }
+h1, h2, h3, h4, h5, h6 { font: 540 1.18em/1.18 Outfit; margin: .9em 0 .45em; letter-spacing: -.024em }
+pre, code { font: 400 .85em/1.48 Mono, monospace; background: #16464a; color: #99f5d0 }
+code { padding: .05em .24em; border-radius: .26em }
+pre { white-space: pre-wrap; border-radius: .75em; padding: .7em .85em }
+pre code { font-size: 1em; padding: 0 }
+blockquote { border-left: 2px solid #73ecc8; margin: 1em 0; padding-left: .82em; color: #afdfd4 }
+table { border-collapse: collapse; width: 100%; font-size: .9em; table-layout: fixed }
+td, th { border-bottom: 1px solid #ddfff224; padding: .32em; text-align: left }
+hr { border: 0; border-bottom: 1px solid #ddfff244 }
+.diagram { overflow-x: auto; margin: 1em 0; line-height: 1; color: #dbfff4 }
+svg {
+  display: block; width: 100%; height: auto; font-family: Outfit, sans-serif;
+  --_node-fill: #184b4f; --_node-stroke: #366859; --_arrow: #63f4bf; --_line: #65bfaf;
+  --_text: #dbfff4; --_text-sec: #bbebe1; --_text-muted: #b4e1d8; --_group-fill: #16464a;
+  --_group-hdr: #16464a; --_inner-stroke: #558e83; --_text-faint: #537673; --_key-badge: #195251;
+}
+svg .lifeline { stroke: #5f8d84 }
+svg .message line { stroke-width: 1.45 }

@@ -150,23 +150,32 @@ struct ReviewView: View {
                     .font(.outfit(20, 415))
                     .lineSpacing(4)
                     .accessibilityIdentifier("answer")
+                    if let reference = card.answer, let text = walk.draft?.text,
+                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        StudyDisclosure(kind: .reference, source: reference, onOpen: { focused = false })
+                    }
                 } else {
-                    // Leave the space occupied so recording cannot move the
-                    // last line when the reader has scrolled all the way down.
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let brief = card.brief, !brief.isEmpty { Text(brief).foregroundStyle(Color.mist) }
-                        if card.quote != nil || card.reason != nil {
-                            Button { sheet = .context } label: {
-                                HStack {
-                                    Text("Where we left off")
-                                    Image(systemName: "chevron.right").font(.caption)
-                                }.frame(minHeight: 44)
+                    if card.brief?.isEmpty == false || card.quote != nil || card.reason != nil {
+                        // Leave the space occupied so recording cannot move the
+                        // last line when the reader has scrolled all the way down.
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let brief = card.brief, !brief.isEmpty { Text(brief).foregroundStyle(Color.mist) }
+                            if card.quote != nil || card.reason != nil {
+                                Button { sheet = .context } label: {
+                                    HStack {
+                                        Text("Where we left off")
+                                        Image(systemName: "chevron.right").font(.caption)
+                                    }.frame(minHeight: 44)
+                                }
                             }
                         }
+                        .opacity(walk.inProgress ? 0 : 1)
+                        .accessibilityHidden(walk.inProgress)
+                        .disabled(walk.inProgress)
                     }
-                    .opacity(walk.inProgress ? 0 : 1)
-                    .accessibilityHidden(walk.inProgress)
-                    .disabled(walk.inProgress)
+                    if let hint = card.hint {
+                        StudyDisclosure(kind: .hint, source: hint, recording: walk.inProgress)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

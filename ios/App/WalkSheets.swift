@@ -241,7 +241,10 @@ private struct SavedAnswer: View {
                         TextField("Answer", text: Binding(get: { revised ?? attempt.transcript },
                                                           set: { revised = $0 }), axis: .vertical)
                             .accessibilityIdentifier("revision")
-                    } else { Text(attempt.transcript).textSelection(.enabled) }
+                    } else { Text(verbatim: attempt.transcript).textSelection(.enabled) }
+                    if let reference = walk.lookup(attempt.cardId)?.answer {
+                        StudyDisclosure(kind: .reference, source: reference)
+                    }
                     if let problem { Text(problem).foregroundStyle(Color.peach) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
             }

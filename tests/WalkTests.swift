@@ -69,3 +69,47 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign in"].isEnabled)
     }
 }
+
+extension WalkTests {
+    @MainActor
+    func testStudyMaterialStaysSeparateFromMyReply() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WALK_TEST"] = UUID().uuidString
+        app.launch()
+        app.buttons["shelves"].tap()
+        app.buttons["System design · Demo"].tap()
+        app.buttons["Two people tap the last seat at once. Who gets it?"].tap()
+        XCTAssertFalse(app.buttons["Reference answer"].exists)
+        app.buttons["Hint"].tap()
+        let diagram = app.webViews.firstMatch.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Buyer A")).firstMatch
+        XCTAssertTrue(diagram.waitForExistence(timeout: 7))
+        capture(app, "Seat hint")
+        app.buttons["Type answer"].tap()
+        let editor = app.descendants(matching: .any)["answer"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Reference answer"].exists)
+        editor.tap()
+        editor.typeText("**My guess** is an atomic write.")
+        if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+        app.buttons["Reference answer"].tap()
+        XCTAssertTrue(diagram.waitForExistence(timeout: 7))
+        XCTAssertEqual(editor.value as? String, "**My guess** is an atomic write.")
+        capture(app, "Seat reference")
+        app.buttons["Save answer"].tap()
+        app.buttons["shelves"].tap()
+        app.buttons["Answer history"].tap()
+        XCTAssertTrue(app.staticTexts["**My guess** is an atomic write."].waitForExistence(timeout: 5))
+        app.buttons["Reference answer"].tap()
+        XCTAssertTrue(diagram.waitForExistence(timeout: 7))
+    }
+
+    @MainActor
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+}

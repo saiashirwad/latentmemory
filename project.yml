@@ -21,6 +21,19 @@ targets:
           - "**/*.sh"
           - "**/Tests/**"
     preBuildScripts:
+      - name: Bundle offline study renderer
+        script: '"$SRCROOT/scripts/build-study.sh"'
+        inputFiles:
+          - $(SRCROOT)/renderer/render.ts
+          - $(SRCROOT)/renderer/build.mjs
+          - $(SRCROOT)/renderer/study.css
+          - $(SRCROOT)/renderer/package.json
+          - $(SRCROOT)/renderer/package-lock.json
+          - $(SRCROOT)/scripts/build-study.sh
+          - $(SRCROOT)/ios/Fonts/Outfit.ttf
+          - $(SRCROOT)/ios/Fonts/DMMono.ttf
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Study.html
       - name: Compile Blood
         script: '"$SRCROOT/scripts/build-core.sh"'
         inputFiles:

@@ -46,7 +46,10 @@ struct HistoryView: View {
                                 VStack(alignment: .leading, spacing: 12) {
                                     Text(card.map { walk.source(Shelf($0)) } ?? "Notebook").foregroundStyle(Color.mintLeaf).font(.caption)
                                     Text(card?.prompt ?? "Question").font(.outfit(20, 520))
-                                    Text(attempt.transcript).textSelection(.enabled)
+                                    Text(verbatim: attempt.transcript).textSelection(.enabled)
+                                    if let reference = card?.answer {
+                                        StudyDisclosure(kind: .reference, source: reference)
+                                    }
                                     if let card, !card.sample {
                                         Text(status(attempt, card)).font(.footnote).foregroundStyle(Color.mist)
                                     }
