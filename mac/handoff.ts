@@ -1,6 +1,6 @@
 import type {DatabaseSync} from 'node:sqlite'
 import {Schema} from 'effect'
-import {type Publish, InputError, Question, type Receipt, type Resolution} from './records.ts'
+import {withStudy, type Publish, InputError, Question, type Receipt, type Resolution} from './records.ts'
 
 type Ask = Omit<typeof Question.Type, 'id' | 'createdAt' | 'notebook' | 'brief'> & {
   notebook?: string, brief?: string
@@ -15,7 +15,7 @@ export function handoff(db: DatabaseSync, publish: Publish, id: (...parts: strin
     CREATE TABLE IF NOT EXISTS questions (
       id TEXT PRIMARY KEY, createdAt TEXT NOT NULL, notebook TEXT NOT NULL,
       threadId TEXT NOT NULL, prompt TEXT NOT NULL, quote TEXT NOT NULL,
-      reason TEXT NOT NULL, brief TEXT NOT NULL,
+      reason TEXT NOT NULL, brief TEXT NOT NULL, hint TEXT, answer TEXT,
       UNIQUE (threadId, notebook, prompt)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS replies (
@@ -48,7 +48,7 @@ export function handoff(db: DatabaseSync, publish: Publish, id: (...parts: strin
       GROUP BY q.id;
 
     CREATE TEMP VIEW threadReplies AS
-      SELECT r.*, q.threadId, q.notebook, q.prompt, q.quote, q.reason, q.brief,
+      SELECT r.*, q.threadId, q.notebook, q.prompt, q.quote, q.reason, q.brief, q.hint, q.answer,
         ack.createdAt AS readAt, r.rowid AS sequence
       FROM replies r JOIN questions q ON q.id = r.cardId
       LEFT JOIN receipts ack ON ack.id = r.id;
@@ -74,18 +74,19 @@ export function handoff(db: DatabaseSync, publish: Publish, id: (...parts: strin
   }
 
   return {
-    ask({notebook = 'Inbox', prompt, quote, threadId, reason, brief = ''}: Ask) {
+    ask({notebook = 'Inbox', prompt, quote, threadId, reason, brief = '', ...study}: Ask) {
       const q = Schema.decodeUnknownSync(Question)({
         id: id('questions', threadId, notebook.trim(), prompt.trim()), createdAt: new Date().toISOString(), notebook: notebook.trim(),
-        threadId, prompt: prompt.trim(), quote, reason, brief,
+        threadId, prompt: prompt.trim(), quote, reason, brief, ...study,
       })
       db.prepare(`
-        INSERT INTO questions VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO questions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(threadId, notebook, prompt) DO NOTHING
-      `).run(q.id, q.createdAt, q.notebook, q.threadId, q.prompt, q.quote, q.reason, q.brief)
-      const saved = db.prepare('SELECT * FROM questions WHERE threadId = ? AND notebook = ? AND prompt = ?')
-        .get(q.threadId, q.notebook, q.prompt) as typeof Question.Type
-      if (saved.quote !== quote || saved.reason !== reason || saved.brief !== brief) {
+      `).run(q.id, q.createdAt, q.notebook, q.threadId, q.prompt, q.quote, q.reason, q.brief, q.hint ?? null, q.answer ?? null)
+      const saved = withStudy(db.prepare('SELECT * FROM questions WHERE threadId = ? AND notebook = ? AND prompt = ?')
+        .get(q.threadId, q.notebook, q.prompt)!) as typeof Question.Type
+      if (saved.quote !== quote || saved.reason !== reason || saved.brief !== brief ||
+          saved.hint !== q.hint || saved.answer !== q.answer) {
         throw new InputError('This question already exists in this thread with different background')
       }
       publish('questions', saved)

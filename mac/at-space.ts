@@ -117,7 +117,7 @@ function project(rows: SpaceRecord[], command: string, args: unknown) {
             const insert = db.prepare('INSERT INTO ' + kind + ' (' + keys + ') VALUES (' + keys.map(() => '?') + ')')
             const records = entries.flatMap(entry => entry.kind === kind ? [entry.row] : [])
             records.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-            for (const record of records) insert.run(...keys.map(k => (record as Record<string, string>)[k]))
+            for (const record of records) insert.run(...keys.map(k => (record as Record<string, string>)[k] ?? null))
           }
           return store
         },

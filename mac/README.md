@@ -40,3 +40,13 @@ The same nine tools are available through MCP. `./lm --help` lists the command a
 ## Storage
 
 The agent keeps OAuth credentials under `~/Library/Application Support/LatentMemoryAT` with directory mode 700 and file mode 600. Override `LM_AT_HOME` to isolate accounts. Keep that directory outside project folders and version control. The iPhone uses Keychain. The [Spaces reference](../SPACES.md) covers access, retention, limits and the reusable client.
+
+## Hints and reference answers
+
+On `add` and `ask`, use `--hint` for a nudge and `--answer` for the reference answer. Both are optional Markdown. MCP takes the same strings in `hint` and `answer`. Use a fenced `mermaid` block where a diagram clarifies a relationship. Leave the answer out when asking for a decision. Keep evaluation criteria in `context` on recall cards. The phone keeps the learner's own reply in `transcript` as plain text.
+
+```sh
+./lm add --notebook Databases --prompt 'Why can a replica show an old value?' \
+  --hint 'Trace the write from the primary.' \
+  --answer 'With **asynchronous replication**, the primary can acknowledge a write before the replica applies it.'
+```

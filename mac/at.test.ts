@@ -184,12 +184,24 @@ test('unordered pages preserve a mixed walk, thread receipts, assessments and re
   assert.deepEqual(await run('Review', thread), [])
   const prompts = await run('Find', {threadId: 'thread'}) as {resolved: boolean}[]
   assert.ok(prompts.every(item => item.resolved))
-  const add = () => run('Add', {prompt: 'One question'})
+  const hint = 'What happens **first**?'
+  const answer = 'One write.\n\n```mermaid\nflowchart LR\n A --> B\n```'
+  const add = () => run('Add', {prompt: 'One question', hint, answer})
   const [first, second] = await Promise.all([add(), add()])
   assert.deepEqual(first, second)
-  assert.equal(records.size, 8)
+  assert.deepEqual(await run('Find', {query: 'flowchart'}), [first])
+  assert.deepEqual(await run('Find', {query: 'first**'}), [first])
+  await assert.rejects(run('Add', {prompt: 'One question', hint, answer: 'Changed'}), /different/)
+  await assert.rejects(run('Add', {prompt: 'One question', hint: '   '}), /Invalid arguments/)
+  const ask = {threadId: 'next', prompt: 'Decide?', quote: 'Maybe.', reason: 'Planning.', hint}
+  await run('Ask', ask)
+  await assert.rejects(run('Ask', {...ask, answer}), /different/)
+  const [deferred] = await run('Find', {threadId: 'next'}) as Record<string, unknown>[]
+  assert.equal(deferred.hint, hint)
+  assert.ok(!('answer' in deferred))
+  assert.equal(records.size, 9)
   save('walks', 's', {attempts: [...answers, {...answers[1], id: 'r3', cardId: 'missing'}]})
   await assert.rejects(run('Review', {}), /Incomplete/)
   await assert.rejects(add(), /Incomplete/)
-  assert.equal(records.size, 8)
+  assert.equal(records.size, 9)
 })

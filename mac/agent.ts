@@ -1,10 +1,10 @@
 import {NodeStdio} from '@effect/platform-node'
 import {Effect, Schema} from 'effect'
 import {McpProtocol, McpSchema, McpServer} from 'effect/ai'
-import {InputError, Text} from './records.ts'
+import {InputError, Text, study} from './records.ts'
 import type {Store} from './store.ts'
 
-const instructions = `For recall, capture only ideas the user explicitly chooses. Search first. Offer one focused prompt for approval, choose a notebook and put private evaluation notes in context. Never generate a deck automatically. When asked to assess, compare attempts by card, cite the learner's words, flag possible recognition errors, and append feedback. Never ask for a confidence score.
+const instructions = `For recall, capture only ideas the user explicitly chooses. Search first. Offer one focused prompt for approval, choose a notebook and put private evaluation notes in context. Never generate a deck automatically. Use hint and answer for learner-visible Markdown, including optional fenced mermaid diagrams. The reference answer is revealed after an attempt. Omit it for open questions. When asked to assess, compare attempts by card, cite the learner's words, flag possible recognition errors, and append feedback. Never ask for a confidence score.
 
 For coding decisions, defer only when invited. Use this conversation’s stable threadId on every call. Check find_cards for open questions, combine related decisions, and use ask_on_walk for one question at a time. Include a short exact quote safe to show on the phone and what depends on the answer. Explain blockers immediately. With threadId, review_attempts returns only this thread’s replies. Read every page before marking each reply read. Distinguish commitments from possibilities. Quote the supporting words and get confirmation before closing another question with resolve_question.
 
@@ -46,12 +46,12 @@ export const commands = [
     {...scope, query: Schema.optionalKey(Text), notebook: Schema.optionalKey(Text), ...page},
     (db, args) => db.find({limit: 50, ...args})),
   operation('Add', 'add_card', 'Save one user-approved question after checking for overlap. Identical retries return the existing card.',
-    {prompt: Text.annotate({description: 'The single question to show on the walk.'}),
+    {...study, prompt: Text.annotate({description: 'The single question to show on the walk.'}),
       notebook: Schema.optionalKey(Text.annotate({description: 'Topic you choose. Defaults to Inbox.'})),
       context: Schema.optionalKey(Text.annotate({description: 'Background for future assessment, separate from the prompt.'}))},
     (db, args) => db.add(args), false),
   operation('Ask', 'ask_on_walk', 'Leave one deferred question for this conversation. Everything here is visible on the phone.',
-    {threadId, prompt: Text, notebook: Schema.optionalKey(Text),
+    {...study, threadId, prompt: Text, notebook: Schema.optionalKey(Text),
       quote: Text.annotate({description: 'Brief verbatim excerpt to restore the user’s context.'}),
       reason: Text.annotate({description: 'What depends on the answer, ideally with a concrete example.'}),
       brief: Schema.optionalKey(Text.annotate({description: 'Only if needed, a reminder shown under the prompt.'}))},

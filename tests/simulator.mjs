@@ -49,7 +49,9 @@ try {
     env: {...process.env, LM_AT_HOME: home, LM_AT_FIXTURE: credentials}, encoding: 'utf8',
   }))
   command('setup')
-  command('add', '--notebook', 'Selected', '--prompt', prompt, '--context', 'Test only')
+  const hint = 'Read **both** requests.'
+  const reference = 'Serialize.\n\n```mermaid\nflowchart LR\n A --> B\n```'
+  command('add', '--notebook', 'Selected', '--prompt', prompt, '--context', 'Test only', '--hint', hint, '--answer', reference)
   command('ask', '--thread-id', 'recorder', '--notebook', 'Other', '--prompt', 'What should I do with a “maybe”?',
     '--quote', 'Keep building the recorder.', '--reason', 'Should I take notes or start building?')
   speech.listen(0, '127.0.0.1')
@@ -78,6 +80,8 @@ try {
   assert.equal(replies.length, 1)
   assert.equal(attempts[0].prompt, prompt)
   assert.equal(attempts[0].transcript, answer)
+  assert.equal(attempts[0].hint, hint)
+  assert.equal(attempts[0].answer, reference)
   assert.equal(attempts[0].context, 'Test only')
   assert.equal(replies[0].sessionId, attempts[0].sessionId)
   assert.equal(replies[0].transcript, 'Take notes. Wait before building.')

@@ -2,16 +2,16 @@ import Combine
 import Foundation
 
 struct Card: Codable, Equatable, Identifiable {
-    // Intentionally omit evaluator context. Older servers and cached rows
-    // might include it, but it never belongs in the phone's presentation model.
+    // Evaluation context stays out of the presentation model.
     let id, notebook, prompt, createdAt: String
     var threadId, quote, reason, brief, readAt: String?
     var resolved: Bool?
+    var hint, answer: String?
 
     func sameSource(as other: Card) -> Bool {
         id == other.id && notebook == other.notebook && prompt == other.prompt &&
         createdAt == other.createdAt && threadId == other.threadId && quote == other.quote &&
-        reason == other.reason && brief == other.brief
+        reason == other.reason && brief == other.brief && hint == other.hint && answer == other.answer
     }
 }
 
