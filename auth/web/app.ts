@@ -10,7 +10,7 @@ const error = get('error')
 const action = get('action')
 const list = get('questions')
 
-function show(screen: 'welcome' | 'account' | 'loading' | 'walk', message = '') {
+function show(screen: 'welcome' | 'account' | 'loading' | 'walk', message = '', handle = '') {
   for (const panel of document.querySelectorAll('main > section')) {
     panel.toggleAttribute('hidden', panel.id !== screen)
   }
@@ -18,6 +18,7 @@ function show(screen: 'welcome' | 'account' | 'loading' | 'walk', message = '') 
   get('logout').hidden = screen !== 'account' && screen !== 'walk'
   error.textContent = ''
   get('activity').textContent = message
+  get('signing-account').textContent = handle ? '@' + handle : ''
 }
 
 function details(guide: boolean) {
@@ -41,7 +42,7 @@ function welcome(message = '') {
 function present(title: string, text: string, label: string, click: () => void) {
   get('heading').textContent = title
   get('message').textContent = text
-  action.textContent = label
+  get('action-label').textContent = label
   action.onclick = click
   show('account')
   get('heading').focus({preventScroll: true})
@@ -99,7 +100,7 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
       return
     }
     input.value = handle
-    show('loading', 'Opening your provider…')
+    show('loading', 'Signing in', handle)
     try {
       await client.signInRedirect(handle, {
         signal: AbortSignal.timeout(25_000), scope, state: 'handle',
@@ -115,7 +116,7 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     walk?.stop()
     walk = undefined
     session = undefined
-    show('loading', 'Signing out…')
+    show('loading', 'Signing out')
     try { await client.revoke(did); welcome() }
     catch { welcome('Signed out here. You can also revoke access with your provider.') }
   }
@@ -128,7 +129,7 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
       return name === 'space:' + library.spaceType && new URLSearchParams(params).getAll('action').includes('create')
     })
     function retry(create = false) {
-      show('loading', create ? 'Creating your Space…' : 'Checking your Space…')
+      show('loading', create ? 'Creating your Space' : 'Checking your Space')
       void walk?.sync(create)
     }
     walk = openWalk(account, canWrite, {
@@ -142,12 +143,12 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
         } else present('Couldn’t connect', explain(cause), 'Try again', () => retry())
       },
     })
-    if (get('walk').hidden) show('loading', 'Checking your Space…')
+    if (get('walk').hidden) show('loading', 'Checking your Space')
     void walk.sync()
   }
 
   const params = client.readCallbackParams()
-  if (params) show('loading', 'Finishing sign-in…')
+  if (params) show('loading', 'Finishing sign-in')
   try {
     const result = await client.init(false)
     if (!result) return

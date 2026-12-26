@@ -10,6 +10,15 @@ copyFileSync('copy.css', site+'/assets/copy.css')
 const original = readFileSync(site + '/index.html', 'utf8')
   .replace(/\/assets\/[a-f0-9]+-app\.js/, '/assets/copy.js')
 writeFileSync(site + '/think.html', original)
+
+// Hold the real redirect screen for review without starting an OAuth request.
+writeFileSync(site + '/signing-in.html', original
+  .replace(/<script type="module".*?<\/script>/g, '')
+  .replace(/<section id="welcome">.*?<\/section>/s, '')
+  .replace('id="loading" hidden', 'id="loading"')
+  .replace('id="activity">Connecting', 'id="activity">Signing in')
+  .replace('id="signing-account">', 'id="signing-account">@you.bsky.social')
+  .replace('class="brand" href="/"', 'class="brand" href="/think.html"'))
 for (const [name, headline, label] of [
   ['study', 'Study as you <em>walk.</em>', 'Sign in with AT Protocol'],
   ['recall', 'What <em>stuck?</em>', 'Sign in with your handle'],

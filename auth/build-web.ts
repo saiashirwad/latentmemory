@@ -2,7 +2,6 @@ import {build} from 'esbuild'
 import {hash} from 'node:crypto'
 import {copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {webClient} from './clients.ts'
-import {lagoon} from './web/lagoon.ts'
 
 process.chdir(import.meta.dirname)
 const outdir = 'site'
@@ -28,10 +27,8 @@ function asset(name: string, data: string | Uint8Array) {
 const script = asset('app.js', bundle.outputFiles.find(file => file.path.endsWith('/main.js'))!.contents)
 const font = asset('outfit.ttf', readFileSync('../ios/Fonts/Outfit.ttf'))
 const mono = asset('dm-mono.ttf', readFileSync('../ios/Fonts/DMMono.ttf'))
-const landscape = asset('lagoon.svg', lagoon())
-const style = asset('site.css', readFileSync('web/site.css', 'utf8')
-  .replaceAll('/outfit.ttf', font).replaceAll('/lagoon.svg', landscape))
-const demo = new Map(['elm.webp', 'grove.webp', 'lakeshore.webp', 'walker.webp', 'tap.webp', 'recall.mp3'].map(name =>
+const style = asset('site.css', readFileSync('web/site.css', 'utf8').replaceAll('/outfit.ttf', font))
+const demo = new Map(['elm.webp', 'bend.webp', 'grove.webp', 'lakeshore.webp', 'walker.webp', 'tap.webp', 'recall.mp3'].map(name =>
   ['/' + name, asset(name, readFileSync('web/' + name))] as const))
 demo.set('/demo.js', asset('demo.js', bundle.outputFiles.find(file => file.path.endsWith('/demo.js'))!.contents))
 const phone = readFileSync('web/phone.html', 'utf8')

@@ -13,7 +13,7 @@ body[data-walk=blossom] {
   --dusk: 6 25 48;
   --cast: hue-rotate(-10deg) saturate(.73);
 }
-body[data-walk]:has(#welcome:not([hidden])) {
+body[data-walk]:not(.studying) {
   --mint: var(--accent);
   --paper: #fffdf5;
   background: rgb(var(--dusk));

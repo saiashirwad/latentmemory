@@ -25,7 +25,7 @@ try {
       if (!mobile) {
         const assets = await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => new URL(entry.name)).filter(url => url.pathname.startsWith('/assets/')).map(url => url.href))
-        for (const name of ['app.js', 'site.css', 'outfit.ttf', 'elm.webp', 'grove.webp', 'lakeshore.webp', 'walker.webp', 'demo.js', 'demo.css']) {
+        for (const name of ['app.js', 'site.css', 'outfit.ttf', 'elm.webp', 'bend.webp', 'grove.webp', 'lakeshore.webp', 'walker.webp', 'demo.js', 'demo.css']) {
           const path = assets.find(a => a.endsWith('-' + name))
           assert.ok(path, 'Missing ' + name)
           const result = await page.request.head(path)

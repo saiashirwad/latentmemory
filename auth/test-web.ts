@@ -39,6 +39,7 @@ try {
   context.on('weberror', event => errors.push(event.error().name))
   const headers = Object.fromEntries(readFileSync('site/_headers','utf8').split('\n/')[0].split('\n').slice(1)
     .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
+  const provider = Promise.withResolvers<void>()
   let logins = 0
   let creates = 0
   let pages = 0
@@ -56,6 +57,7 @@ try {
       return route.fulfill({path: resolve('site', url.pathname.slice(1) || 'index.html'), headers})
     }
     if (url.origin === auth && url.pathname === '/oauth/authorize') {
+      await provider.promise
       ++logins
       const response = await fetch(consentURL, {method:'POST', body: JSON.stringify({url: url.href}), redirect:'error'})
       assert.ok(response.ok, 'Disposable consent failed')
@@ -234,7 +236,15 @@ try {
     await page.getByText(/Couldn’t reach your provider/).waitFor()
     assert.equal(logins, 0)
     await handle.fill('@Walker.Test')
+    const brand = page.locator('.brand')
+    const beforeRedirect = await brand.boundingBox()
     await handle.press('Enter')
+    await page.getByText('Signing in', {exact: true}).waitFor()
+    assert.equal(await page.locator('#signing-account').textContent(), '@walker.test')
+    assert.deepEqual(await brand.boundingBox(), beforeRedirect)
+    assert.ok(await page.locator('#help').isHidden())
+    await page.locator('.landscape img').evaluate(el => (el as HTMLImageElement).decode())
+    provider.resolve()
     assert.equal(await heading(), 'Set up your Space')
     assert.equal(page.url(), origin + '/')
     assert.equal(creates, 0)
@@ -415,7 +425,7 @@ try {
     const waiting = Promise.withResolvers<void>()
     hold = waiting.promise
     await page.reload()
-    await page.getByText('Checking your Space…', {exact:true}).waitFor()
+    await page.getByText('Checking your Space', {exact:true}).waitFor()
     assert.ok(await page.locator('#walk').isHidden())
     assert.equal(await page.evaluate(did => localStorage.getItem('lm:questions:1:' + did), did), null)
     hold = undefined

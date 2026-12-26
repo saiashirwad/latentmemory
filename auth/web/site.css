@@ -14,10 +14,21 @@
 * {box-sizing:border-box}
 body {margin:0; min-height:100svh; display:flex; flex-direction:column; isolation:isolate; position:relative}
 [hidden]{display:none!important}
+/* The park stays visible through provider discovery, callback and Space setup. */
 .landscape {
   position:absolute; z-index:-1; inset:0; overflow:hidden; pointer-events:none;
-  background:linear-gradient(90deg,#02272bec 2%,#02272bb8 28%,#02272b24 56%,transparent 74%),
-    url('/lagoon.svg') 75% 52%/cover no-repeat;
+}
+.landscape img {width:100%; height:100%; object-fit:cover; object-position:72% 56%}
+.landscape::before {
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg, #09201cde, #09201ca6 26%, transparent 58%),
+    linear-gradient(transparent 71%, #09201c80);
+}
+@media (aspect-ratio < 1/1) {
+  .landscape img {object-position:77% 50%}
+  .landscape::before {
+    background:linear-gradient(#09201ce8, #09201caa 24%, transparent 45%, transparent 75%, #09201cad);
+  }
 }
 header,footer {display:flex; align-items:center; justify-content:space-between; padding:clamp(24px,4.8vh,58px) var(--edge)}
 a,button {font:inherit;color:inherit}
@@ -69,7 +80,6 @@ pre {font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint
   main{margin-left:var(--edge)}
   h1{font-size:5.9vw}
   .intro{font-size:18px}
-  .landscape {background-position:68% 50%}
 }
 @media(max-width:760px) {
   :root{--edge:24px}
@@ -78,10 +88,6 @@ pre {font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint
   .brand svg{width:25px}
   .help {font-size:14px}
   .help svg{display:none}
-  .landscape {
-    bottom:auto;height:clamp(260px,57svh,615px);
-    background:linear-gradient(to bottom,#011e2b9e,transparent 25%,transparent 74%,var(--deep) 100%), url('/lagoon.svg') 76% 58%/cover no-repeat;
-  }
   main {width:100%;margin:auto 0 0;padding:clamp(170px,38svh,424px) var(--edge) 10px;text-align:center}
   h1 {font-size:clamp(42px,min(11.9vw,6.5svh),68px);letter-spacing:-.045em}
   h1.smaller {font-size:clamp(38px,10vw,54px);margin:auto}
@@ -93,14 +99,12 @@ pre {font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint
 }
 @media(max-width:760px) and (max-height:720px) and (orientation:portrait) {
   main{padding-top:32svh}
-  .landscape{height:46svh}
   footer{padding:0 0 max(8px,env(safe-area-inset-bottom))}
   .actions{margin-top:18px}
   h1{font-size:clamp(36px,11.8vw,48px)}
 }
 @media(max-height:580px) and (orientation:landscape) {
   header,footer{padding-block:8px}
-  .landscape{height:100%;background:linear-gradient(90deg,#02272be6 0%,#02272b88 48%,transparent 80%),url('/lagoon.svg') 74% 50%/cover}
   main{width:57%;margin:auto 0 auto 6vw;text-align:left;padding:20px 0}
   h1,h1.smaller {font-size:clamp(32px,5.7vw,52px)}
   .intro{font-size:16px;margin:8px 0}
@@ -156,7 +160,8 @@ nav {gap:clamp(14px,2.2vw,36px)}
   #questions button:hover,#logout:hover {color:var(--mint)}
 }
 @media(max-width:760px) {
-  .studying .landscape {height:100%;background:linear-gradient(0deg,var(--deep) 30%,#03292ed6 70%,#03292e91),url('/lagoon.svg') 74% 10%/cover no-repeat}
+  .studying .landscape img {height:72%;object-position:left top}
+  .studying .landscape::before {background:linear-gradient(0deg,var(--deep) 30%,#03292ed6 70%,#03292e91)}
   .studying main {width:100%;margin:auto;padding:32px var(--edge) 12px;text-align:left}
   .studying .intro {margin-left:0}
   body:has(#logout:not([hidden])) footer{padding-inline:var(--edge);justify-content:space-between}
