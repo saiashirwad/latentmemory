@@ -19,6 +19,30 @@ final class ATOAuthTests: XCTestCase {
     }
 
     @MainActor
+    func testPublicRegistrationStopsBeforeConsent() async throws {
+        guard ProcessInfo.processInfo.environment["LM_AT_DISCOVERY"] == "1" else {
+            throw XCTSkip("Set LM_AT_DISCOVERY=1 to check the published client.")
+        }
+        let endpoint = try XCTUnwrap(URL(string: "https://bsky.social/.well-known/oauth-authorization-server"))
+        let data = try await ATHTTP.data(URLRequest(url: endpoint))
+        let server = try JSONDecoder().decode(ATAccount.Issuer.self, from: data)
+        XCTAssertEqual(server.issuer, "https://bsky.social")
+        let browser = try ATBrowser(issuer: server.issuer)
+        enum Stop: Error { case beforeConsent }
+        browser.testConsent = { url in
+            let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            XCTAssertEqual(items.first { $0.name == "client_id" }?.value, ATOAuth.clientID)
+            XCTAssertFalse(items.first { $0.name == "request_uri" }?.value?.isEmpty ?? true)
+            throw Stop.beforeConsent
+        }
+        let anonymous = ATAccount(did: "", handle: "", pds: "", server: server)
+        do {
+            _ = try await ATOAuth.login(anonymous, browser: browser)
+            XCTFail("The probe must stop before opening Safari.")
+        } catch Stop.beforeConsent {}
+    }
+
+    @MainActor
     func testSafariLoopback() async throws {
         guard ProcessInfo.processInfo.environment["LM_AT_FIXTURE_JSON"] != nil else {
             throw XCTSkip("Run in the Spaces simulator suite.")

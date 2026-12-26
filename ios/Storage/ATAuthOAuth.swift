@@ -64,8 +64,11 @@ actor ATProof {
 
 struct ATOAuth: Codable {
     private static let scope = "atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&action=create&manage=create"
-    // AT's native development client allows only loopback redirect URLs.
-    private static let client = "http://localhost/?" + form(["scope": scope])
+    static let clientID = "https://auth.latentmemory.app/ios.json"
+    // A refresh must use the registration that issued the original grant.
+    // Sessions from earlier builds have no stored client ID.
+    private static let developmentID = "http://localhost/?" + form(["scope": scope])
+    private let registration: String?
 
     let key: Data
     private let endpoint: URL
@@ -77,7 +80,13 @@ struct ATOAuth: Codable {
 
     static func login(_ account: ATAccount, browser: ATBrowser) async throws -> (ATOAuth, ATProof, Tokens) {
         let server = account.server
-        let oauth = ATOAuth(key: P256.Signing.PrivateKey().rawRepresentation, endpoint: server.token_endpoint)
+        #if DEBUG && targetEnvironment(simulator)
+        let client = server.issuer.hasPrefix("http://localhost:") ? developmentID : clientID
+        #else
+        let client = clientID
+        #endif
+        let oauth = ATOAuth(registration: client, key: P256.Signing.PrivateKey().rawRepresentation,
+                            endpoint: server.token_endpoint)
         let proof = try ATProof(key: oauth.key)
         let verifier = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).base64URL }
         let state = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).base64URL }
@@ -85,11 +94,13 @@ struct ATOAuth: Codable {
         defer { Task { @MainActor in browser.close() } }
 
         struct Pushed: Decodable { let request_uri: String }
-        let data = try await proof.data(post(server.pushed_authorization_request_endpoint, [
+        var params = [
             "client_id": client, "redirect_uri": redirect, "scope": scope,
-            "state": state, "response_type": "code", "login_hint": account.handle,
+            "state": state, "response_type": "code",
             "code_challenge": Data.digest(verifier), "code_challenge_method": "S256"
-        ]))
+        ]
+        if !account.handle.isEmpty { params["login_hint"] = account.handle }
+        let data = try await proof.data(post(server.pushed_authorization_request_endpoint, params))
         let par = try JSONDecoder().decode(Pushed.self, from: data)
         let url = server.authorization_endpoint.appending(queryItems: [
             URLQueryItem(name: "client_id", value: client), URLQueryItem(name: "request_uri", value: par.request_uri)
@@ -114,7 +125,7 @@ struct ATOAuth: Codable {
 
     func exchange(_ params: [String: String], did: String, proof: ATProof) async throws -> Tokens {
         var params = params
-        params["client_id"] = Self.client
+        params["client_id"] = registration ?? Self.developmentID
         let data = try await proof.data(Self.post(endpoint, params))
         let tokens = try JSONDecoder().decode(Tokens.self, from: data)
         guard tokens.token_type.lowercased() == "dpop",
