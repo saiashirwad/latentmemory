@@ -16,6 +16,6 @@ test('iPhone install ignores simulators and disconnected devices, requires an ex
   assert.throws(() => chooseDevice(devices, 'closed'))
 })
 
-test('a Spaces install never targets the local-first app', () => {
+test('updates retain the installed Space app identity', () => {
   assert.equal(bundleId, 'dev.texoport.latentmemory.space')
 })

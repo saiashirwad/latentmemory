@@ -317,17 +317,16 @@ final class WalkStore: ObservableObject {
     }
 
     #if targetEnvironment(simulator)
-    private var speechServer = "http://127.0.0.1:8787"
+    private var speechHost: SimulatorSpeech?
 
     func configureSpeech(server: String, token: String) throws {
         guard URLComponents(string: server)?.host == "127.0.0.1" else { throw WalkError("Use loopback.") }
-        try KeychainTokens().save(token, for: server)
-        speechServer = server
+        speechHost = SimulatorSpeech(server: server, token: token)
     }
 
     func simulatorTranscript(_ file: URL) async throws -> String {
-        let token = try KeychainTokens().read(for: speechServer)
-        return try await SimulatorSpeech(server: speechServer, token: token).simulatorTranscript(file)
+        guard let speechHost else { throw WalkError("Launch with scripts/run-simulator.sh for speech.") }
+        return try await speechHost.simulatorTranscript(file)
     }
     #endif
 

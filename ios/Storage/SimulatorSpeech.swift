@@ -26,7 +26,7 @@ struct SimulatorSpeech {
     func simulatorTranscript(_ file: URL) async throws -> String {
         guard URLComponents(string: server)?.host == "127.0.0.1",
               let url = URL(string: server + "/v1/simulator/speech") else {
-            throw WalkError("Pair Simulator with the loopback address on this Mac.")
+            throw WalkError("Simulator speech needs a loopback address.")
         }
         var request = URLRequest(url: url, timeoutInterval: 310)
         request.httpMethod = "POST"
@@ -37,7 +37,7 @@ struct SimulatorSpeech {
             if (response as? HTTPURLResponse)?.statusCode == 422 {
                 throw WalkError("The Mac couldn’t recognize speech in this recording.")
             }
-            throw WalkError("Run the Mac companion with --simulator-speech and pair Simulator locally.")
+            throw WalkError("Relaunch with scripts/run-simulator.sh for speech.")
         }
         struct Result: Decodable { let transcript: String }
         let text = try JSONDecoder().decode(Result.self, from: data).transcript

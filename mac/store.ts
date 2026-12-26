@@ -1,11 +1,7 @@
-import {randomUUID} from 'node:crypto'
-import {pairing} from './pairing.ts'
 import {DatabaseSync} from 'node:sqlite'
 
-import {ingest} from './ingest.ts'
 import {handoff} from './handoff.ts'
-import {library} from './library.ts'
-import {type Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
+import {type Publish, type Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
 
 type Page = {limit?: number, offset?: number, threadId?: string}
 type Search = Page & {notebook?: string, query?: string}
@@ -14,7 +10,7 @@ type Review = Page & {sessionId?: string, cardId?: string, pending?: boolean}
 type Reply = typeof Attempt.Type & Omit<typeof Question.Type, 'id' | 'createdAt'> & {readAt: string | null}
 type Evaluation = typeof Attempt.Type & Pick<typeof Card.Type, 'notebook' | 'prompt' | 'context'>
 
-export type Store = ReturnType<typeof openStore>
+export type Store = ReturnType<typeof buildStore>
 
 function text(value: string, key: string) {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
@@ -23,20 +19,11 @@ function text(value: string, key: string) {
   return value
 }
 
-export function openStore(path: string) {
-  return buildStore(new DatabaseSync(path, {timeout: 5000}))
-}
-
-// Remote projections supply their own identity and publication rules. All
-// command validation, handoff and review queries stay the same.
-export function buildStore(db: DatabaseSync, options?: {
+export function buildStore(db: DatabaseSync, {id, publish}: {
   id: (...parts: string[]) => string
-  publish: ReturnType<typeof library>['write']
+  publish: Publish
 }) {
-  const id = options?.id ?? (() => randomUUID())
   db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA synchronous = FULL;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS cards (
       id TEXT PRIMARY KEY,
@@ -71,33 +58,17 @@ export function buildStore(db: DatabaseSync, options?: {
   const byId = db.prepare('SELECT * FROM attempts WHERE id = ?')
   const feedback = db.prepare('SELECT * FROM assessments WHERE attemptId = ? ORDER BY rowid')
 
-  const local = library(db)
-  const archive = options ? {...local, write: options.publish} : local
-  const {ask, questions, markRead, resolve} = handoff(db, archive, id)
+  const {ask, questions, markRead, resolve} = handoff(db, publish, id)
   return {
     ask, markRead, resolve,
-    ...ingest(db, archive),
-    library: archive,
-    pairing: pairing(db),
-    close: () => db.close(),
-    notebooks: (includeQuestions = true) => db.prepare(`
+    notebooks: () => db.prepare(`
       SELECT notebook AS name, count(*) AS count FROM (
-        SELECT notebook FROM cards UNION ALL SELECT notebook FROM questions WHERE ?
+        SELECT notebook FROM cards UNION ALL SELECT notebook FROM questions
       ) GROUP BY notebook ORDER BY notebook
-    `).all(Number(includeQuestions)),
-    // The phone gets presentation content only. A recall card’s context
-    // can contain the solution or the agent’s private grading notes.
-    cardsForSync(notebook: string, includeQuestions = true) {
-      const cards = db.prepare(`
-        SELECT id, notebook, prompt, '' AS context, createdAt FROM cards WHERE notebook = ? ORDER BY rowid
-      `).all(notebook)
-      if (!includeQuestions) return cards
-      const asks = questions('notebook', notebook).map(({coveredBy, ...q}) => ({...q, context: ''}))
-      return [...cards, ...asks]
-    },
+    `).all(),
     find({notebook, threadId, query = '', limit, offset = 0}: Search = {}) {
       const cards = threadId !== undefined
-        ? questions('threadId', threadId).filter(q => notebook == null || q.notebook === notebook)
+        ? questions(threadId).filter(q => notebook == null || q.notebook === notebook)
         : db.prepare('SELECT * FROM cards WHERE (? IS NULL OR notebook = ?) ORDER BY rowid')
           .all(notebook ?? null, notebook ?? null)
       const needle = query.toLowerCase()
@@ -114,7 +85,7 @@ export function buildStore(db: DatabaseSync, options?: {
         .run(id('cards', name, question), name, question, context, new Date().toISOString())
       const card = db.prepare('SELECT * FROM cards WHERE notebook = ? AND prompt = ?').get(name, question) as typeof Card.Type
       if (card.context !== context) throw new InputError('This prompt already exists with different context')
-      archive.write('cards', card)
+      publish('cards', card)
       return card
     },
     sessions({threadId, limit = -1, offset = 0}: Page = {}) {
@@ -152,7 +123,7 @@ export function buildStore(db: DatabaseSync, options?: {
         WHERE NOT EXISTS (SELECT 1 FROM assessments WHERE attemptId = ? AND feedback = ?)
       `).run(id('assessments', attemptId, feedback), attemptId, text(feedback, 'feedback'), new Date().toISOString(), attemptId, feedback)
       const saved = db.prepare('SELECT * FROM assessments WHERE attemptId = ? AND feedback = ?').get(attemptId, feedback) as typeof Assessment.Type
-      archive.write('assessments', saved)
+      publish('assessments', saved)
       return saved
     },
   }

@@ -25,16 +25,16 @@ function operation<Fields extends Record<PropertyKey, Schema.ConstraintDecoder<u
   const input = Schema.Struct(fields)
   const schema = Schema.toJsonSchemaDocument(input).schema
   const tool = new McpSchema.Tool({
-    name, description,
+    name, description: 'Personal AT Space. ' + description,
     inputSchema: {...schema, type: 'object', additionalProperties: false},
-    annotations: {readOnlyHint: readOnly, destructiveHint: false, idempotentHint: true, openWorldHint: false},
+    annotations: {readOnlyHint: readOnly, destructiveHint: false, idempotentHint: true, openWorldHint: true},
   })
   const invoke = (store: Store, args: unknown) => Effect.try({
     try: () => Schema.decodeUnknownSync(input, {onExcessProperty: 'error'})(args),
     catch: () => new InputError('Invalid arguments for ' + name + '. Expected ' + (Object.keys(fields).join(', ') || 'no fields')),
   }).pipe(Effect.flatMap(values => Effect.try({
     try: () => run(store, values),
-    catch: error => error instanceof InputError ? error : new InputError('Local write or read failed. Check the library with lm doctor.'),
+    catch: error => error instanceof InputError ? error : new InputError('Could not query the Space records. Check ./lm status.'),
   })))
   return {command, tool, invoke}
 }
@@ -86,21 +86,9 @@ function response(value: unknown) {
   })
 }
 
-export function runMCP(store: Store) {
-  return serveAgent('latentmemory', (command, args) => invoke(store, command, args))
-}
-
-export function serveAgent(name: 'latentmemory' | 'latentmemory-at',
-  dispatch: (command: string, args: unknown) => ReturnType<typeof invoke>) {
-  const hosted = name === 'latentmemory-at'
-  const guide = hosted
-    ? 'Use these tools only when the user selects AT Protocol. Their personal AT server can read all text you save, including evaluation notes.\n\n' + instructions
-    : instructions
-  const tools = commands.map(({tool}) => hosted ? new McpSchema.Tool({
-    ...tool,
-    description: 'Personal AT Space. ' + tool.description,
-    annotations: {...tool.annotations, openWorldHint: true},
-  }) : tool)
+export function serveAgent(dispatch: (command: string, args: unknown) => ReturnType<typeof invoke>) {
+  const guide = 'Your personal AT server can read all text you save, including evaluation notes.\n\n' + instructions
+  const tools = commands.map(({tool}) => tool)
   const registrations = McpServer.toolSource({
     list: Effect.succeed(tools),
     owns: name => commands.some(entry => entry.tool.name === name),
@@ -116,7 +104,7 @@ export function serveAgent(name: 'latentmemory' | 'latentmemory-at',
     },
   })
   return McpServer.runStdio({
-    name, version: '0.3.0', instructions: guide, registrations,
+    name: 'latentmemory', version: '1.0.0', instructions: guide, registrations,
     protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18,
       McpProtocol.v2025_03_26, McpProtocol.v2024_11_05],
     onStdinEnd: 'drain', maxBufferSize: 4 * 1024 * 1024,

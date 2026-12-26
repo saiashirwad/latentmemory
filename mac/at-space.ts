@@ -31,7 +31,7 @@ function decodeEntry({rkey, value}: SpaceRecord) {
 function failure(error: unknown) {
   if (error instanceof LoginError) return new InputError(error.message)
   if (error instanceof SpaceError) {
-    return new InputError(error.code === 'SpaceNotFound' ? 'No personal Space. Run lm-at setup to create one.' : error.message)
+    return new InputError(error.code === 'SpaceNotFound' ? 'No personal Space. Run lm setup to create one.' : error.message)
   }
   return error instanceof InputError ? error : new InputError('Could not read the personal Space. Check connectivity and sign-in.')
 }
@@ -86,7 +86,7 @@ function project(rows: SpaceRecord[], command: string, args: unknown) {
             // can submit the same question before either has seen the other.
             id: (...keys) => createHash('sha256').update(JSON.stringify(keys)).digest('hex'),
             publish(kind, row) {
-              if (kind === 'attempts' || kind === 'replies' || loaded.has(kind + '-' + row.id)) return
+              if (loaded.has(kind + '-' + row.id)) return
               if (change) throw new InputError('Expected a single new record.')
               change = {kind, row}
             },
@@ -102,7 +102,15 @@ function project(rows: SpaceRecord[], command: string, args: unknown) {
               const walks = entries.flatMap(entry => entry.kind === kind ? [entry.row] : [])
               walks.sort((a, b) => Date.parse(a.attempts[0].createdAt) - Date.parse(b.attempts[0].createdAt) ||
                 a.id.localeCompare(b.id))
-              for (const walk of walks) store.acceptWalk({attempts: walk.attempts})
+              const question = db.prepare('SELECT 1 FROM questions WHERE id = ?')
+              const replies = db.prepare('INSERT INTO replies VALUES (?, ?, ?, ?, ?)')
+              const attempts = db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?, ?)')
+              for (const walk of walks) {
+                for (const {id, sessionId, cardId, transcript, createdAt} of walk.attempts) {
+                  const insert = question.get(cardId) ? replies : attempts
+                  insert.run(id, sessionId, cardId, transcript, createdAt)
+                }
+              }
               continue
             }
             const keys = Object.keys(tables[kind].fields)

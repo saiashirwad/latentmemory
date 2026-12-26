@@ -21,7 +21,7 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exited = once(server, 'exit')
-  const home = mkdtempSync(join(tmpdir(), 'lm-at-oauth-'))
+  const home = mkdtempSync(join(tmpdir(), 'lm-oauth-'))
   t.after(async () => {
     if (server.exitCode === null) server.kill('SIGTERM')
     await exited
@@ -73,7 +73,7 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     // Cross-process checks prove that a long-lived agent and the CLI both
     // read from the PDS, without opening the user's local-first library.
     const cli = (args: string[], input = '') => execFileSync(process.execPath,
-      [join(import.meta.dirname, 'lm-at.ts'), ...args],
+      [join(import.meta.dirname, 'lm.ts'), ...args],
       {env: {...process.env, LM_AT_FIXTURE: path}, input, encoding: 'utf8'})
     const messages = [
       {id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '1'}}},
@@ -83,7 +83,7 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     ]
     const output = cli(['mcp'], messages.map(m => JSON.stringify({jsonrpc: '2.0', ...m}) + '\n').join(''))
     const replies = output.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id)
-    assert.equal(replies[0].result.serverInfo.name, 'latentmemory-at')
+    assert.equal(replies[0].result.serverInfo.name, 'latentmemory')
     assert.match(replies[0].result.instructions, /personal AT server can read all text/)
     assert.equal(replies[1].result.tools.length, 9)
     for (const tool of replies[1].result.tools) {

@@ -4,7 +4,7 @@
 
 Tell an agent, “Keep building. Leave anything that needs my judgment for my walk.” It can leave a question with a quote and a short explanation of what depends on the answer. On the walk, talk for as long as you need. Edit an answer or change your mind. **End walk** releases the finished answers together.
 
-This branch is a working AT Protocol experiment. The phone and coding agent each sign in to the same account and talk directly to its personal data server (PDS). You can leave the Mac asleep. The [local-first version on main](https://github.com/saiashirwad/latentmemory/tree/main) uses a Mac, a folder you own and Tailscale. Both builds can live on one iPhone.
+The iPhone and your agent sign in independently to the same AT Protocol account. Your personal Space on your data server holds the questions and finished walks. The Mac can be asleep.
 
 [Read the reference for building another app](SPACES.md) · [See how a walk works](DESIGN.md) · [Explore file storage tests](tests/at-pds/BLOBS.md)
 
@@ -13,23 +13,23 @@ This branch is a working AT Protocol experiment. The phone and coding agent each
 Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CLI installs its pinned Node dependencies on first use. Sign in to Xcode, connect an unlocked iPhone with Developer Mode enabled, and run these commands in this checkout. Substitute your handle.
 
 ```sh
-./lm-at login you.bsky.social
-./lm-at iphone
-./lm-at mcp-config
+./lm login you.bsky.social
+./lm iphone
+./lm mcp-config
 ```
 
 1. Approve the requested account in your browser. Login opens or creates its personal Latent Memory Space. Use a test account until you understand the privacy model.
 2. Open **LM Space**, the mint icon. Sign in with the same handle. To try it without an account, close the sheet. Tap the notebook name. Expand a topic to pick one question, or tap **Start walk** for the whole topic. There are 39 demo questions across nine topics, from databases and AT Protocol to everyday puzzles. Reopen sign-in through the question menu → **Personal Space**.
-3. Register the **latentmemory-at** entry printed by the third command in your agent host. Use the server associated with the library you intend to use. [Agent setup and CLI examples](mac/README.md).
+3. Register the **latentmemory** entry printed by the third command in your agent host. [Agent setup and CLI examples](mac/README.md).
 4. Ask the agent to leave one question. Open the app, or tap **Sync now**. Record or type, save, then end the walk. Ask the original agent to read its replies.
 
-Your account host can read the synced text. A personal Space keeps it off the public feed. Neither build automatically imports the other's library. Audio, unfinished answers and demo data stay on the iPhone. Offline text and cached history stay on the device across sign-out. Reconnecting the same account makes them available again.
+Your account host can read the synced text. A personal Space keeps it off the public feed. Audio, unfinished answers and demo data stay on the iPhone. Offline text and cached history stay on the device across sign-out. Reconnecting the same account makes them available again.
 
 ## Status and exit
 
-- `./lm-at status` verifies the personal policy and account. After an intentional deletion, `./lm-at setup` explicitly recreates an empty Space. Routine sync never does.
-- `./lm-at export` prints a JSON snapshot of the app collection. It includes private text. For a new file in a trusted directory, use `(umask 077 && set -C && ./lm-at export > walks.json)`. Keep it out of public repositories.
-- `./lm-at logout` signs out the agent client. Sign out of the iPhone separately. Other authorized clients retain their own grants. Signing out leaves remote data intact.
+- `./lm status` verifies the personal policy and account. After an intentional deletion, `./lm setup` explicitly recreates an empty Space. Routine sync never does.
+- `./lm export` prints a JSON snapshot of the app collection. It includes private text. For a new file in a trusted directory, use `(umask 077 && set -C && ./lm export > walks.json)`. Keep it out of public repositories.
+- `./lm logout` signs out the agent client. Sign out of the iPhone separately. Other authorized clients retain their own grants. Signing out leaves remote data intact.
 
 ## Verify without a real account
 
@@ -46,7 +46,7 @@ xcrun simctl list devices available
 LM_AT_DISCOVERY=1 node tests/simulator.mjs <simulator-UDID>
 ```
 
-The simulator suite uses Apple speech on the same Mac because simulator speech formats differ. It runs an isolated speech helper. The iPhone uses its own speech model. For an interactive test, `scripts/run-simulator.sh <simulator-UDID>` also supports the existing local version's simulator speech helper if installed. The helper never receives AT tokens.
+The simulator suite uses Apple speech on the same Mac because simulator speech formats differ. It runs an isolated speech helper. The iPhone uses its own speech model. For an interactive test, `scripts/run-simulator.sh <simulator-UDID>` starts a temporary speech helper on loopback for one hour. The helper never receives AT tokens.
 
 ## Public sign-in details
 

@@ -1,29 +1,7 @@
 #!/bin/sh
 set -eu
-# Local regression tests provide their own temporary library. Never reach
-# into the installed app’s default home from the Spaces checkout.
-if [ -z "${LM_HOME:-}" ]; then
-    echo 'This is the Spaces checkout. Use ./lm-at here or ./lm from main for local sync.' >&2
-    exit 1
-fi
-export PATH="$HOME/.blood/bin:$PATH"
 root=$(dirname "$(realpath "$0")")
-export LM_SERVICE="$root/mac/lm.ts"
-bin="$root/.build/lm"
-if [ ! -x "$bin" ] || [ "$root/cli/main.blood" -nt "$bin" ] || [ "$root/cli/package.blood" -nt "$bin" ]; then
-    command -v blood >/dev/null || { echo 'Install Blood 0.0.19 to build the CLI.' >&2; exit 1; }
-    mkdir -p "$root/.build"
-    (cd "$root/cli" && blood build lm.main -o "$bin.$$") >&2
-    mv "$bin.$$" "$bin"
+if [ ! -f "$root/mac/node_modules/@atproto/oauth-client-node/package.json" ] || [ "$root/mac/package-lock.json" -nt "$root/mac/node_modules/.package-lock.json" ]; then
+    (cd "$root/mac" && npm ci --ignore-scripts --no-audit --no-fund) >&2
 fi
-if [ "${1:-}" = setup ]; then
-    node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 26 ? 0 : 1)' 2>/dev/null || {
-        echo 'Use Node 26 or later on PATH.' >&2
-        exit 1
-    }
-    deps="$root/mac/node_modules"
-    if [ ! -f "$deps/@effect/platform-node/package.json" ] || [ "$root/mac/package-lock.json" -nt "$deps/.package-lock.json" ]; then
-        (cd "$root/mac" && npm ci --ignore-scripts --no-audit --no-fund) >&2
-    fi
-fi
-exec "$bin" "$@"
+exec node "$root/mac/lm.ts" "$@"

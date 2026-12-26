@@ -16,13 +16,13 @@ struct LatentMemoryApp: App {
         #if DEBUG && targetEnvironment(simulator)
         // The local launch script delivers a one-use file in this app’s
         // sandbox, keeping the bearer token out of command arguments and logs.
-        if CommandLine.arguments.contains("--pair-local") {
-            let file = FileManager.default.temporaryDirectory.appending(path: "local-pair")
+        if CommandLine.arguments.contains("--simulator-speech") {
+            let file = FileManager.default.temporaryDirectory.appending(path: "local-speech")
             defer { try? FileManager.default.removeItem(at: file) }
-            let loopback = "http://127.0.0.1:8787"
+            struct SpeechHost: Decodable { let server: String, token: String }
             do {
-                let key = try String(contentsOf: file, encoding: .utf8)
-                try store.configureSpeech(server: loopback, token: key)
+                let host = try JSONDecoder().decode(SpeechHost.self, from: Data(contentsOf: file))
+                try store.configureSpeech(server: host.server, token: host.token)
             } catch { model.warning = error.localizedDescription }
         }
         #endif

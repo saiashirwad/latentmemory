@@ -21,6 +21,8 @@ export const tables = {
 export type Table = keyof typeof tables
 export type Row = (typeof tables)[Table]['Type']
 
+export type Publish = (kind: Exclude<Table, 'attempts' | 'replies'>, row: Row) => void
+
 export class InputError extends Error {
   readonly status: number
   constructor(message: string, status = 400) {

@@ -23,7 +23,7 @@ export function chooseDevice(devices: Device[], requested?: string) {
     hw.reality === 'physical' && hw.deviceType === 'iPhone' && connection.tunnelState === 'connected'
     && (!requested || requested === hw.udid))
   if (!phones.length) throw new InputError('Connect and unlock your iPhone. Trust this Mac and enable Developer Mode.')
-  if (phones.length !== 1) throw new InputError('Several phones connected. Use lm-at iphone --device UDID.')
+  if (phones.length !== 1) throw new InputError('Several phones connected. Use lm iphone --device UDID.')
   return phones[0].hardwareProperties.udid
 }
 
@@ -36,7 +36,7 @@ function signingTeam() {
     const team = /^OU=([A-Z0-9]{10})$/m.exec(certificate.subject)?.[1]
     if (team && ids.includes(certificate.fingerprint.replaceAll(':', ''))) teams.add(team)
   }
-  if (teams.size !== 1) throw new InputError('Sign in to Xcode and use lm-at iphone --team TEAM_ID to select your development team.')
+  if (teams.size !== 1) throw new InputError('Sign in to Xcode and use lm iphone --team TEAM_ID to select your development team.')
   return Array.from(teams)[0]
 }
 

@@ -7,9 +7,7 @@ import {chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync,
 import {resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createInterface} from 'node:readline'
-import {openStore} from '../mac/store.ts'
-import {buildSpeechHost, simulatorSpeech} from '../mac/simulator.ts'
-import {syncServer} from '../mac/sync.ts'
+import {buildSpeechHost, speechServer} from '../mac/simulator.ts'
 
 const simulator = process.argv[2]
 if (!simulator) throw new Error('Run node tests/simulator.mjs <simulator UDID>')
@@ -36,8 +34,7 @@ const answer = Array.from({length: 30}, (_, i) =>
 
 buildSpeechHost()
 const home = mkdtempSync(tmpdir() + '/lm-sim-')
-const store = openStore(home + '/empty.sqlite')
-const speech = syncServer(store, token, simulatorSpeech)
+const speech = speechServer(token)
 const pds = spawn(process.execPath, ['tests/at-pds/serve.ts'], {
   stdio: ['ignore', 'pipe', 'inherit'],
   env: {...process.env, LM_TEST_PDS_PORT: '0', LM_TEST_PDS_OAUTH: '1'},
@@ -48,7 +45,7 @@ try {
   assert.ok(credentials, 'Install the reference PDS first with npm ci --prefix tests/at-pds')
   const fixture = JSON.parse(readFileSync(credentials, 'utf8'))
   assert.match(fixture.service, /^http:\/\/127\.0\.0\.1:\d+$/)
-  const command = (...args) => JSON.parse(execFileSync('./lm-at', args, {
+  const command = (...args) => JSON.parse(execFileSync('./lm', args, {
     env: {...process.env, LM_AT_HOME: home, LM_AT_FIXTURE: credentials}, encoding: 'utf8',
   }))
   command('setup')
@@ -97,6 +94,5 @@ try {
   try { unlinkSync(plan) } catch {}
   pds.kill()
   speech.close()
-  store.close()
   rmSync(home, {recursive: true, force: true})
 }

@@ -1,7 +1,6 @@
 import type {DatabaseSync} from 'node:sqlite'
 import {Schema} from 'effect'
-import type {library} from './library.ts'
-import {InputError, Question, type Receipt, type Resolution} from './records.ts'
+import {type Publish, InputError, Question, type Receipt, type Resolution} from './records.ts'
 
 type Ask = Omit<typeof Question.Type, 'id' | 'createdAt' | 'notebook' | 'brief'> & {
   notebook?: string, brief?: string
@@ -10,8 +9,8 @@ type Ask = Omit<typeof Question.Type, 'id' | 'createdAt' | 'notebook' | 'brief'>
 type Status = typeof Question.Type & {readAt: string | null, coveredBy: string | null, resolved: number}
 
 // Recall and one-off questions share a wire format. Keep their records
-// separate so neither a default review nor a legacy client crosses threads.
-export function handoff(db: DatabaseSync, archive: ReturnType<typeof library>, id: (...parts: string[]) => string) {
+// separate so a default review never crosses threads.
+export function handoff(db: DatabaseSync, publish: Publish, id: (...parts: string[]) => string) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS questions (
       id TEXT PRIMARY KEY, createdAt TEXT NOT NULL, notebook TEXT NOT NULL,
@@ -89,18 +88,18 @@ export function handoff(db: DatabaseSync, archive: ReturnType<typeof library>, i
       if (saved.quote !== quote || saved.reason !== reason || saved.brief !== brief) {
         throw new InputError('This question already exists in this thread with different background')
       }
-      archive.write('questions', saved)
+      publish('questions', saved)
       return saved
     },
-    questions(field: 'notebook' | 'threadId', value: string) {
-      const rows = db.prepare(`SELECT * FROM questionStatus WHERE ${field} = ? ORDER BY createdAt, id`).all(value) as Status[]
+    questions(threadId: string) {
+      const rows = db.prepare(`SELECT * FROM questionStatus WHERE threadId = ? ORDER BY createdAt, id`).all(threadId) as Status[]
       return rows.map(({resolved, ...q}) => ({...q, resolved: Boolean(resolved)}))
     },
     markRead({threadId, attemptId}: {threadId: string, attemptId: string}) {
       requireReply(threadId, attemptId)
       db.prepare('INSERT INTO receipts VALUES (?, ?) ON CONFLICT DO NOTHING').run(attemptId, new Date().toISOString())
       const saved = db.prepare('SELECT * FROM receipts WHERE id = ?').get(attemptId) as typeof Receipt.Type
-      archive.write('receipts', saved)
+      publish('receipts', saved)
       return {attemptId, readAt: saved.createdAt}
     },
     resolve({threadId, cardId, attemptId}: {threadId: string, cardId: string, attemptId: string}) {
@@ -113,7 +112,7 @@ export function handoff(db: DatabaseSync, archive: ReturnType<typeof library>, i
       const saved = db.prepare('SELECT * FROM resolutions WHERE id = ? AND attemptId = ?')
         .get(cardId, attemptId) as typeof Resolution.Type | undefined
       if (!saved) throw new InputError('Choose an open question in this thread')
-      archive.write('resolutions', saved)
+      publish('resolutions', saved)
       return {cardId, attemptId, resolved: true}
     },
   }

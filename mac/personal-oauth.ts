@@ -98,7 +98,7 @@ export function personalOAuth(options: {
     active,
     async restore(expectedDid?: string) {
       const did = active()
-      if (!did) throw new LoginError('Sign in first.')
+      if (!did) throw new LoginError('Sign in first with ./lm login <handle>.')
       if (expectedDid && did !== expectedDid) throw new LoginError('The AT account changed. Restart the client to switch.')
       return client.restore(did)
     },
