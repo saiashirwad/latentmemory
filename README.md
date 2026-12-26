@@ -19,7 +19,7 @@ Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CL
 ```
 
 1. Approve the requested account in your browser. Login opens or creates its personal Latent Memory Space. Use a test account until you understand the privacy model.
-2. Open **LM Space**, the mint icon. Sign in with the same handle. To try it without an account, close the sheet. Tap the notebook name. Expand a topic to pick one question, or tap **Start walk** for the whole topic. There are 39 demo questions across nine topics, from databases and AT Protocol to everyday puzzles. Reopen sign-in through the question menu → **Personal Space**.
+2. Open **LM Space**, the mint icon. Sign in with the same handle. To try it without an account, close the sheet. Tap the notebook name. Choose a topic, then pick one question or tap **Start walk**. Signed-in questions appear first, with samples under **Demo topics**. There are 39 demo questions across nine topics, from databases and AT Protocol to everyday puzzles. Reopen sign-in through the question menu → **Personal Space**.
 3. Register the **latentmemory** entry printed by the third command in your agent host. [Agent setup and CLI examples](mac/README.md).
 4. Ask the agent to leave one question. Open the app, or tap **Sync now**. Record or type, save, then end the walk. Ask the original agent to read its replies.
 
@@ -54,7 +54,7 @@ Bluesky reads the [iPhone](https://auth.latentmemory.app/ios.json) and [Mac](htt
 
 Run `node mac/verify-auth.ts` to compare the published files with the checkout and check that Bluesky accepts both authorization requests. It stops before consent. Only maintainers updating the registrations need to deploy anything. From the `auth` directory, run `npm ci`, `npm run check`, `npm run plan` and `npm run deploy` with the Cloudflare profile for latentmemory.app. The Alchemy stack manages only the auth subdomain.
 
-## Experimental limits
+## Current limits
 
 The app NSIDs are provisional and their Lexicons have not been published.
 

@@ -52,85 +52,115 @@ struct QuestionList: View {
     @ObservedObject var store: WalkStore
     @Binding var sheet: Panel?
     @Binding var preparing: Bool
-    @State private var expandedDemos = Set<Shelf>()
+    @State private var selected: Shelf?
+    @State private var demos = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let grouped = Dictionary(grouping: walk.available, by: Shelf.init)
+        let shelves = grouped.keys.sorted(by: Shelf.ordered)
+        let hasSpaceTopics = shelves.contains { !$0.sample }
+        let showingDemos = demos || !hasSpaceTopics
+        let detail = selected.flatMap { grouped[$0] == nil ? nil : $0 }
+        let title = detail.map { $0.sample ? $0.name : walk.source($0) } ?? (showingDemos ? "Demo topics" : "Topics")
         VStack(spacing: 0) {
-            SheetTitle(text: "For your walk").padding(.horizontal, 24).padding(.top, 22)
+            HStack(spacing: 6) {
+                if detail != nil || (demos && hasSpaceTopics) {
+                    Button {
+                        if detail != nil { selected = nil } else { demos = false }
+                    } label: {
+                        Image(systemName: "chevron.left").frame(width: 40, height: 44)
+                    }.accessibilityLabel("Back").padding(.leading, -12)
+                }
+                SheetTitle(text: title)
+            }.padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 8)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(grouped.keys.sorted(by: Shelf.ordered)) { shelf in
-                        let disabled = walk.hasDraft || (!walk.held.isEmpty && shelf.sample != walk.shelf.sample)
-                        let cards = grouped[shelf] ?? []
-                        let expanded = !shelf.sample || expandedDemos.contains(shelf)
-                        HStack {
-                            if shelf.sample {
-                                Button {
-                                    if expanded { expandedDemos.remove(shelf) }
-                                    else { expandedDemos.insert(shelf) }
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                            .font(.caption).frame(width: 12)
-                                        Text(shelf.label).multilineTextAlignment(.leading)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .foregroundStyle(Color.paper)
-                                .accessibilityLabel(shelf.label)
-                                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                            } else {
-                                Text(walk.source(shelf)).foregroundStyle(Color.mist)
-                                Spacer()
-                            }
-                            if walk.held.isEmpty, shelf.sample || cards.count > 1 {
-                                Button("Start walk") { walk.begin(shelf); sheet = nil }
-                                    .foregroundStyle(Color.mintLeaf).frame(minHeight: 44)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .accessibilityLabel("Start " + walk.source(shelf) + " walk")
-                                    .disabled(disabled)
-                            }
-                        }
-                        .font(.outfit(16, 540))
-                        .padding(.top, shelf.sample ? 2 : 14)
-                        ForEach(expanded ? cards : []) { card in
+                LazyVStack(spacing: 0) {
+                    if let detail {
+                        ForEach(grouped[detail] ?? []) { card in
                             Button {
                                 walk.choose(card)
                                 sheet = nil
                             } label: {
-                                HStack {
-                                    Text(card.prompt).multilineTextAlignment(.leading).lineLimit(3)
-                                    Spacer()
-                                    Image(systemName: walk.card?.id == card.id ? "record.circle" : "arrow.right")
+                                HStack(spacing: 16) {
+                                    Text(verbatim: card.prompt)
+                                        .font(.outfit(19, 430)).multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: walk.card?.id == card.id ? "waveform" : "chevron.right")
                                         .foregroundStyle(walk.card?.id == card.id ? Color.mintLeaf : .mist)
-                                }.frame(minHeight: 48).padding(.vertical, 5).contentShape(Rectangle())
+                                        .font(.system(size: 14, weight: .medium))
+                                }.frame(minHeight: 48).padding(.vertical, 10).contentShape(Rectangle())
                             }
-                            .disabled(disabled)
+                            .disabled(locked(detail))
+                        }
+                    } else {
+                        ForEach(shelves.filter { $0.sample == showingDemos }) { shelf in
+                            let count = grouped[shelf]?.count ?? 0
+                            Button { selected = shelf } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: shelf.symbol)
+                                        .foregroundStyle(Color.mintLeaf).frame(width: 24)
+                                    Text(shelf.sample ? shelf.name : walk.source(shelf))
+                                        .font(.outfit(19, 460)).multilineTextAlignment(.leading)
+                                    Spacer()
+                                    Text("\(count)").font(.outfit(17, 430)).monospacedDigit()
+                                        .foregroundStyle(Color.mist)
+                                }
+                                .frame(minHeight: 51).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(walk.source(shelf))
+                            .accessibilityValue("\(count) questions")
+                        }
+                        if !showingDemos && shelves.contains(where: \.sample) {
+                            utility("Demo topics", "square.stack") { demos = true }
+                                .foregroundStyle(Color.mist)
                         }
                     }
                 }
                 .padding(.horizontal, 24)
             }
+            .id(detail?.name ?? title)
+            .scrollBounceBehavior(.basedOnSize)
             if walk.hasDraft { Text("Finish this answer to switch questions.").font(.footnote) }
-            if !walk.held.isEmpty && walk.card != nil && !walk.hasDraft {
-                Button("Review walk") { walk.review(); sheet = nil }.frame(minHeight: 44)
-            }
-            VStack(spacing: 0) {
-                utility("Answer history", "clock.arrow.circlepath", store.recordings.count) { sheet = .history }
-                utility("Personal Space", "arrow.triangle.2.circlepath", store.pendingCount) { sheet = .sync }
-                #if !targetEnvironment(simulator)
-                utility(preparing ? "Cancel speech setup" : "Prepare offline speech", "waveform") {
-                    sheet = nil
-                    preparing.toggle()
+            if let detail {
+                if !locked(detail) && walk.held.isEmpty, let cards = grouped[detail], cards.count > 1 {
+                    Button {
+                        walk.begin(detail)
+                        sheet = nil
+                    } label: {
+                        HStack(spacing: 12) { Text("Start walk"); Image(systemName: "arrow.right") }
+                    }
+                    .buttonStyle(ActionStyle())
+                    .accessibilityLabel("Start " + walk.source(detail) + " walk")
+                    .padding(.horizontal, 24).padding(.vertical, 14)
                 }
-                #endif
+            } else {
+                VStack(spacing: 0) {
+                    Divider().padding(.bottom, 6)
+                    if !walk.held.isEmpty && walk.card != nil && !walk.hasDraft {
+                        utility("Review walk", "checklist") { walk.review(); sheet = nil }
+                    }
+                    utility("Answer history", "clock.arrow.circlepath", store.recordings.count) { sheet = .history }
+                    utility("Personal Space", "arrow.triangle.2.circlepath", store.pendingCount) { sheet = .sync }
+                    #if !targetEnvironment(simulator)
+                    utility(preparing ? "Cancel speech setup" : "Prepare offline speech", "waveform") {
+                        sheet = nil
+                        preparing.toggle()
+                    }
+                    #endif
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+                .foregroundStyle(Color.mist)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-            .background(Color.ink)
-        }.presentationDetents([.fraction(0.78), .large])
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: selected)
+        .presentationDetents([.fraction(0.86), .large])
+    }
+
+    private func locked(_ shelf: Shelf) -> Bool {
+        walk.hasDraft || (!walk.held.isEmpty && shelf.sample != walk.shelf.sample)
     }
 
     private func utility(_ title: String, _ icon: String, _ count: Int = 0, action: @escaping () -> Void) -> some View {
@@ -146,6 +176,22 @@ struct QuestionList: View {
 }
 
 extension Shelf {
+    var symbol: String {
+        if threadID != nil { return "quote.bubble" }
+        switch name {
+        case "Agent design": return "point.3.connected.trianglepath.dotted"
+        case "AT Protocol": return "at"
+        case "Databases": return "cylinder.split.1x2"
+        case "Everyday puzzles": return "moon.stars"
+        case "Networking": return "antenna.radiowaves.left.and.right"
+        case "Product sense": return "viewfinder"
+        case "Rust": return "gearshape"
+        case "System design": return "square.stack.3d.up"
+        case "Thinking aloud": return "waveform"
+        default: return "book.closed"
+        }
+    }
+
     static func ordered(_ a: Shelf, _ b: Shelf) -> Bool {
         if a.sample != b.sample { return !a.sample }
         if a.name != b.name { return a.name.localizedStandardCompare(b.name) == .orderedAscending }

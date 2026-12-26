@@ -120,6 +120,22 @@ final class Walk {
         return order.prefix(Int(count)).map { deck[Int($0)] }
     }
 
+    // Keep the current walk intact. A single-question preview can shuffle
+    // within its topic, but never into a different thread or a demo.
+    var canShuffle: Bool {
+        guard !hasDraft, !inProgress, held.isEmpty, let card else { return false }
+        let choices = queue.count > 1 ? queue : available
+        return choices.contains { Shelf($0) == shelf && $0.id != card.id }
+    }
+
+    func shuffle() {
+        guard canShuffle, let current = card else { return }
+        let choices = queue.count > 1 ? queue : available.filter { Shelf($0) == shelf }
+        guard let next = choices.filter({ $0.id != current.id && Shelf($0) == shelf }).randomElement() else { return }
+        let rest = queue.count > 1 ? queue.filter { $0.id != next.id }.shuffled() : []
+        select([next] + rest, sessionID: session, selection: shelf)
+    }
+
     func choose(_ item: Card) {
         guard !inProgress, !hasDraft, available.contains(item),
               held.isEmpty || shelf.sample == item.sample else { return }

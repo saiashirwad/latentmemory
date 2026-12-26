@@ -359,3 +359,25 @@ extension DeviceTests {
         XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 7))
     }
 }
+
+extension DeviceTests {
+    @MainActor
+    func testShufflePreservesWalkAndDraft() throws {
+        let store = WalkStore(demoCards: Card.samples, directory: directory)
+        let walk = Walk(store: store)
+        let first = try XCTUnwrap(walk.card)
+        let ids = Set(walk.queue.map(\.id))
+        walk.shuffle()
+        XCTAssertNotEqual(first, walk.card)
+        XCTAssertEqual(ids, Set(walk.queue.map(\.id)))
+        let reopened = Walk(store: WalkStore(demoCards: Card.samples, directory: directory))
+        XCTAssertEqual(reopened.queue, walk.queue)
+        walk.edit("Don't lose this.")
+        XCTAssertFalse(walk.canShuffle)
+        walk.shuffle()
+        XCTAssertEqual(walk.draft?.text, "Don't lose this.")
+        XCTAssertEqual(reopened.queue, walk.queue)
+        walk.advance(saving: true)
+        XCTAssertFalse(walk.canShuffle)
+    }
+}

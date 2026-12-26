@@ -114,7 +114,7 @@ struct ReviewView: View {
             Button { walk.stopPlayback(); sheet = .questions } label: {
                 HStack(spacing: 9) {
                     if preparing { ProgressView() } else { VoiceMark() }
-                    Text(walk.source(walk.shelf)).lineLimit(1).truncationMode(.middle)
+                    Text(walk.shelf.sample && store.server.isEmpty ? walk.shelf.name : walk.source(walk.shelf)).lineLimit(1).truncationMode(.middle)
                     Image(systemName: "chevron.down").font(.system(size: 12, weight: .medium))
                 }.frame(minHeight: 48)
             }
@@ -127,6 +127,11 @@ struct ReviewView: View {
                 Button { sheet = .sync } label: {
                     Image(systemName: "icloud.and.arrow.up").frame(width: 44, height: 44)
                 }.accessibilityLabel("Waiting to sync")
+            } else if walk.canShuffle {
+                Button { walk.shuffle() } label: {
+                    Image(systemName: "shuffle").font(.system(size: 20, weight: .medium))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Shuffle").padding(.trailing, -8)
             }
         }
         .font(.outfit(17, 500))
