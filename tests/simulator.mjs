@@ -89,7 +89,7 @@ try {
   command('assess', '--attempt-id', attempts[0].id, '--feedback', 'Good explanation of retries.')
   assert.deepEqual(command('review', '--pending', '--thread-id', 'recorder'), [])
   assert.deepEqual(command('review', '--pending'), [])
-  assert.deepEqual(store.review(), [])
+  assert.deepEqual(readdirSync(home), [], 'The agent should not write library files on this Mac')
   const publicRepo = await fetch(fixture.service + '/xrpc/com.atproto.repo.listRecords?' +
     new URLSearchParams({repo: fixture.did, collection: 'app.latentmemory.entry'}))
   assert.deepEqual((await publicRepo.json()).records, [])

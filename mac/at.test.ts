@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
-import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline'
@@ -71,7 +71,7 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     const publicFeed = await fetch(service + '/xrpc/com.atproto.repo.listRecords?' + query)
     assert.deepEqual((await publicFeed.json()).records, [])
     // Cross-process checks prove that a long-lived agent and the CLI both
-    // read from the PDS, without opening the user's local-first library.
+    // query the PDS directly.
     const cli = (args: string[], input = '') => execFileSync(process.execPath,
       [join(import.meta.dirname, 'lm.ts'), ...args],
       {env: {...process.env, LM_AT_FIXTURE: path}, input, encoding: 'utf8'})
@@ -204,4 +204,28 @@ test('unordered pages preserve a mixed walk, thread receipts, assessments and re
   await assert.rejects(run('Review', {}), /Incomplete/)
   await assert.rejects(add(), /Incomplete/)
   assert.equal(records.size, 9)
+})
+
+test('stdio starts before login, lists study fields and reports missing consent without creating a library', t => {
+  const home = mkdtempSync(join(tmpdir(), 'lm-signed-out-'))
+  t.after(() => rmSync(home, {recursive: true, force: true}))
+  const messages = [
+    {id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '1'}}},
+    {method: 'notifications/initialized'},
+    {id: 2, method: 'tools/list'},
+    {id: 3, method: 'tools/call', params: {name: 'list_notebooks', arguments: {}}},
+  ]
+  const output = execFileSync(process.execPath, [join(import.meta.dirname, 'lm.ts'), 'mcp'], {
+    env: {...process.env, LM_AT_FIXTURE: '', LM_AT_HOME: home},
+    input: messages.map(m => JSON.stringify({jsonrpc: '2.0', ...m}) + '\n').join(''), encoding: 'utf8',
+  })
+  const results = output.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id)
+  for (const name of ['add_card', 'ask_on_walk']) {
+    const tool = results[1].result.tools.find((tool: {name: string}) => tool.name === name)
+    assert.equal(tool.inputSchema.properties.hint.type, 'string')
+    assert.equal(tool.inputSchema.properties.answer.type, 'string')
+  }
+  assert.ok(results[2].result.isError)
+  assert.match(results[2].result.content[0].text, /lm login/)
+  assert.deepEqual(readdirSync(home), [])
 })

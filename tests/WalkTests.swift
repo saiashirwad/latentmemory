@@ -8,9 +8,9 @@ final class WalkTests: XCTestCase {
         app.launchEnvironment["WALK_TEST"] = UUID().uuidString
         app.launch()
         app.buttons["shelves"].tap()
-        capture(app, "Topics")
         let topic = app.buttons["Databases · Demo"]
         XCTAssertTrue(topic.waitForExistence(timeout: 5))
+        capture(app, "Topics")
         let prompt = "Why might a database ignore an index you built for this exact query?"
         XCTAssertFalse(app.buttons[prompt].exists)
         topic.tap()

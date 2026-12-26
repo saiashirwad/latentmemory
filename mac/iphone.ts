@@ -9,8 +9,7 @@ interface Device {
   connectionProperties: {tunnelState: string}
 }
 
-// This checkout builds only the Spaces app. Never inherit the bundle ID of
-// an existing local-first installation, even if that phone is already paired.
+// Keep the installed identity stable across releases.
 export const bundleId = 'dev.texoport.latentmemory.space'
 
 function devicectl(...args: string[]) {
