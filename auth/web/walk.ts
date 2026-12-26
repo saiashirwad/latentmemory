@@ -1,6 +1,6 @@
 import type {OAuthSession} from '@atproto/oauth-client-browser'
 import {SpaceError} from '../space.ts'
-import {storageFor} from './cache.ts'
+import {newWalk, storageFor} from './cache.ts'
 import {personalLibrary, type Question} from './questions.ts'
 
 const get = (id: string) => document.getElementById(id)!
@@ -32,7 +32,10 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
   let current: Question | undefined = walk.drafts[0]?.question
   let queue: Question[] = []
   let sending = false
-  let generation = 0
+  let checkAgain = false
+  let pending: ReturnType<typeof storage.walks> = []
+  let retry = 0
+  let delay = 3000
   let lastCheck = 0
   let stored = true
   const draftFor = (q: Question) => walk.drafts.find(d => d.question.id === q.id)
@@ -51,9 +54,11 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
 
   function draftStatus() {
     const count = walk.drafts.length
-    if (count && !stored) return 'Browser storage unavailable. Keep this page open.'
+    if (!stored) return 'Couldn’t save on this device. Keep this page open and copy your answers.'
     if (count && !canWrite) return 'Approve saving replies once, then finish your walk.'
-    return count ? (count === 1 ? '1 draft' : count + ' drafts') + ' in this tab' : ''
+    if (pending.length) return pending.length === 1 ? 'Walk saved on this device. Waiting to sync.' :
+      pending.length + ' walks saved on this device. Waiting to sync.'
+    return count ? (count === 1 ? '1 draft' : count + ' drafts') + ' on this device' : ''
   }
 
   function select(q?: Question) {
@@ -107,7 +112,9 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
   function render(afterSave?: Set<string>) {
     if (!snapshot) return
     const pinned = walk.drafts.filter(d => changed(d.question)).map(d => d.question)
-    queue = [...pinned, ...snapshot.items.filter(q => !pinned.some(p => p.id === q.id))]
+    const waiting = new Set(pending.flatMap(w => w.drafts.map(d => d.question.id)))
+    queue = [...pinned, ...snapshot.items.filter(q => !pinned.some(p => p.id === q.id)
+      && (!q.deferred || !waiting.has(q.id) || draftFor(q)))]
     const selected = queue.find(q => afterSave ? !afterSave.has(q.id) : q.id === current?.id) ?? queue[0]
     if (!afterSave && current && selected?.cid === current.cid && selected.id === current.id && !get('walk').hidden) {
       if (changed(current)) error.textContent = 'This question changed or closed. Copy your reply before clearing it.'
@@ -127,7 +134,7 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
   function clearScreen() {
     reply.value = ''
     for (const id of ['prompt', 'topic', 'quote', 'brief', 'reason', 'status', 'progress']) get(id).textContent = ''
-    delete status.dataset.stale
+    button('resume').hidden = true
     list.replaceChildren()
     dialog.close()
   }
@@ -139,75 +146,110 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
     view.blocked(cause, create)
   }
 
+  function readLocal() {
+    const saved = storage.walks()
+    pending = saved.filter(w => w.queued)
+    const drafts = saved.filter(w => !w.queued)
+    const nextIndex = drafts.findIndex(w => w.id === walk.id) + 1
+    const other = drafts[nextIndex] ?? drafts.find(w => w.id !== walk.id)
+    button('resume').hidden = !other
+    button('resume').onclick = () => {
+      if (!other || !stored) return
+      walk = other
+      current = other.drafts[0].question
+      readLocal()
+      render()
+      select(current)
+    }
+  }
+
+  // Finishing only waits for the local write. Send immutable batches in order
+  // and keep their IDs until the PDS confirms the exact submitted answers.
   async function sync(create = false) {
-    if (signal.aborted || sending || refresh.disabled) return
-    const id = ++generation
+    if (signal.aborted || sending) return
+    if (refresh.disabled) { checkAgain = true; return }
+    clearTimeout(retry)
     lastCheck = Date.now()
     refresh.disabled = true
+    readLocal()
+    let sent = 0
+    let issue = ''
     try {
-      const fresh = await library.questions(snapshot, create)
-      if (signal.aborted || id !== generation) return
+      let fresh
+      if (canWrite && !create) {
+        for (const batch of pending) {
+          try {
+            fresh = await library.finish(batch)
+            if (signal.aborted) return
+            storage.remove(batch)
+            sent += batch.drafts.length
+          } catch (cause) {
+            if (signal.aborted) return
+            if (!(cause instanceof SpaceError && ['Changed', 'Conflict', 'Size'].includes(cause.code))) throw cause
+            // A rejected batch becomes editable again. It never replaces a
+            // second walk the user started while the first one was syncing.
+            storage.reopen(batch)
+            if (!walk.drafts.length) {
+              walk = storage.readWalk()
+              current = walk.drafts[0]?.question
+              issue = cause.message
+            }
+            fresh = undefined
+          }
+        }
+      }
+      fresh ??= await library.questions(snapshot, create)
+      if (signal.aborted) return
+      readLocal()
       storage.rememberQuestions(fresh)
       snapshot = fresh
       render()
-      if (status.dataset.stale) {
-        delete status.dataset.stale
-        status.textContent = draftStatus()
+      if (issue) {
+        select(walk.drafts.find(d => changed(d.question))?.question ?? current)
+        if (!error.textContent) error.textContent = issue
       }
+      status.textContent = sent && !walk.drafts.length && !pending.length
+        ? (sent === 1 ? 'Answer saved to your Space.' : sent + ' answers saved to your Space.') : draftStatus()
+      delay = 3000
     } catch (cause) {
-      if (signal.aborted || id !== generation) return
-      if (!snapshot || denied(cause)) block(cause, create)
-      else {
-        status.dataset.stale = 'true'
-        status.textContent = 'Showing saved questions. Refresh to try again.'
+      if (signal.aborted) return
+      readLocal()
+      if (denied(cause)) return block(cause, create)
+      if (!snapshot) block(cause, create)
+      else status.textContent = pending.length ? draftStatus() : 'Showing saved questions. Refresh to try again.'
+      if (pending.length && canWrite) {
+        retry = window.setTimeout(() => {
+          if (!document.hidden && navigator.onLine) void sync()
+        }, delay)
+        delay = Math.min(60_000, delay * 2)
       }
     } finally {
-      if (!signal.aborted && id === generation) refresh.disabled = false
+      if (!signal.aborted) {
+        refresh.disabled = false
+        if (checkAgain) { checkAgain = false; void sync() }
+      }
     }
   }
 
   async function submit() {
     if (sending || !walk.drafts.length) return
-    sending = true
-    ++generation
-    refresh.disabled = true
-    controls()
     error.textContent = ''
-    try {
-      if (!canWrite) {
-        if (!stored) throw new SpaceError('Storage', 'Copy your answers before signing in again.')
-        await view.upgrade()
-        return
-      }
-      const fresh = await library.finish(walk)
-      if (signal.aborted) return
-      const answered = new Set(walk.drafts.map(d => d.question.id))
-      const count = walk.drafts.length
-      storage.rememberWalk()
-      walk = {id: crypto.randomUUID(), drafts: []}
-      snapshot = fresh
-      storage.rememberQuestions(fresh)
-      render(answered)
-      delete status.dataset.stale
-      status.textContent = count === 1 ? 'Answer saved to your Space.' : count + ' answers saved to your Space.'
-    } catch (cause) {
-      if (signal.aborted) return
-      if (denied(cause)) return block(cause, false)
-      error.textContent = cause instanceof SpaceError && ['Changed','Conflict','Size','Storage'].includes(cause.code)
-        ? cause.message : 'Couldn’t confirm the walk. Your drafts are here. Try again.'
-      if (cause instanceof SpaceError && cause.code === 'Changed') {
-        sending = refresh.disabled = false
-        await sync()
-        if (signal.aborted || !snapshot) return
-        const stale = walk.drafts.find(d => changed(d.question))
-        if (stale) select(stale.question)
-      }
-    } finally {
-      if (!signal.aborted) {
-        sending = refresh.disabled = false
-        controls()
-      }
+    if (!canWrite) {
+      if (!stored) { error.textContent = 'Copy your answers before signing in again.'; return }
+      sending = true
+      controls()
+      try { await view.upgrade() }
+      catch { error.textContent = 'Couldn’t open sign-in. Your draft is on this device.' }
+      finally { sending = false; if (!signal.aborted) controls() }
+      return
     }
+    stored = storage.rememberWalk(walk, true)
+    if (!stored) { status.textContent = draftStatus(); return }
+    const answered = new Set(walk.drafts.map(d => d.question.id))
+    walk = newWalk()
+    readLocal()
+    render(answered)
+    if (navigator.onLine) void sync()
   }
 
   reply.oninput = () => {
@@ -216,10 +258,10 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
     const transcript = reply.value
     if (!transcript.trim()) {
       walk.drafts = walk.drafts.filter(d => d !== existing)
-      if (!walk.drafts.length) walk.id = crypto.randomUUID()
     } else if (existing) existing.transcript = transcript
     else walk.drafts.push({question: current, transcript, createdAt: new Date().toISOString(), id: crypto.randomUUID()})
     stored = storage.rememberWalk(walk)
+    if (stored && !walk.drafts.length) walk = newWalk()
     error.textContent = ''
     status.textContent = draftStatus()
     if (changed(current) && !transcript.trim()) render()
@@ -236,23 +278,43 @@ export function openWalk(account: OAuthSession, canWrite: boolean, view: View) {
   refresh.onclick = () => void sync()
 
   function check() {
-    if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - lastCheck >= 15_000) void sync()
+    if (document.visibilityState === 'visible' && navigator.onLine && (pending.length || Date.now() - lastCheck >= 15_000)) void sync()
   }
   const timer = window.setInterval(check, 90_000)
   document.addEventListener('visibilitychange', check, {signal})
   window.addEventListener('focus', check, {signal})
   window.addEventListener('online', () => { if (!document.hidden) void sync() }, {signal})
+  window.addEventListener('storage', event => {
+    if (!storage.isWalkKey(event.key)) return
+    readLocal()
+    if (event.key?.endsWith('/' + walk.id)) {
+      stored = false
+      status.textContent = 'This walk changed in another tab. Copy your answer before reloading.'
+    }
+    if (!event.newValue && !document.hidden) void sync()
+  }, {signal})
+  readLocal()
   render()
   return {
     sync,
-    canLeave: () => !sending && (!walk.drafts.length || confirm('Sign out and discard the drafts in this tab?')),
+    canLeave() {
+      if (sending) return false
+      const local = storage.walks()
+      if (local.some(w => w.queued) && !confirm('Keep unsynced walks on this device and sign out?')) return false
+      const drafts = local.filter(w => !w.queued)
+      if ((drafts.length || walk.drafts.length) && !confirm('Sign out and discard unfinished drafts on this device?')) return false
+      for (const draft of drafts) storage.remove(draft)
+      return true
+    },
     stop() {
       events.abort()
       clearInterval(timer)
+      clearTimeout(retry)
+      button('resume').onclick = null
       refresh.disabled = button('logout').disabled = false
       clearScreen()
       reply.oninput = previous.onclick = next.onclick = finish.onclick = refresh.onclick = button('browse').onclick = null
-      storage.clear()
+      storage.forgetQuestions()
     },
   }
 }

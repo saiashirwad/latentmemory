@@ -29,10 +29,11 @@ try {
     `},
     bundle: true, platform: 'browser', format: 'esm', write: false,
   })
-  const page = await browser.newPage({viewport: {width: 390, height: 844}})
-  page.setDefaultTimeout(10_000)
+  const context = await browser.newContext({viewport: {width: 390, height: 844}})
+  let page = await context.newPage()
+  context.setDefaultTimeout(10_000)
   const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.name))
+  context.on('weberror', event => errors.push(event.error().name))
   const headers = Object.fromEntries(readFileSync('site/_headers','utf8').split('\n/')[0].split('\n').slice(1)
     .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
   let logins = 0
@@ -45,7 +46,7 @@ try {
   let denied = false
   let offline = false
   let changed = false
-  await page.route('**/*', async route => {
+  await context.route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
       if (url.pathname.endsWith('-app.js')) return route.fulfill({contentType:'text/javascript', body: script.outputFiles[0].text, headers})
@@ -100,6 +101,14 @@ try {
     env: {...process.env, LM_AT_FIXTURE: pds.file}, encoding: 'utf8',
   }))
   const ready = () => page.locator('#refresh:enabled').waitFor()
+  const reopen = async () => {
+    await page.close()
+    page = await context.newPage()
+    await page.goto(origin)
+    await ready()
+  }
+  const walks = () => page.evaluate(() => Object.entries(localStorage)
+    .filter(([key]) => key.startsWith('lm:walk:')).map(([,value]) => JSON.parse(value)))
   const localQuestions = () => page.evaluate(() => Object.entries(localStorage)
     .filter(([key]) => key.startsWith('lm:questions:')).map(([,value]) => value).join(''))
   const heading = async () => {
@@ -149,13 +158,16 @@ try {
     assert.equal(await position(), 2)
     assert.equal(await page.inputValue('#reply'), answer)
     assert.equal(writes, 0)
+    assert.ok(await page.locator('.landscape').isVisible())
+    await page.setViewportSize({width: 1360, height: 830})
+    assert.ok(await page.locator('.landscape').isHidden())
     if (process.env.LM_TEST_SHOTS) {
       for (const [width,height] of [[1360,830],[390,844],[320,568]]) {
         await page.setViewportSize({width,height})
         await page.screenshot({path: resolve(process.env.LM_TEST_SHOTS, width + '.png'), fullPage:true})
       }
-      await page.setViewportSize({width: 1360, height: 830})
     }
+    await page.setViewportSize({width: 1360, height: 830})
     const checked = checks
     await click('refresh')
     await ready()
@@ -179,12 +191,14 @@ try {
     assert.ok(!(await localQuestions()).includes(answer))
     lostReply = true
     await click('finish')
-    await page.getByText(/Couldn’t confirm/).waitFor()
-    assert.equal(await page.inputValue('#reply'), longReply)
-    await click('finish')
+    await ready()
+    await page.getByText(/Waiting to sync/).waitFor()
+    assert.equal((await walks())[0].drafts[1].transcript, longReply)
+    await reopen()
     await page.getByText('2 answers saved to your Space.').waitFor()
     await ready()
     assert.equal(writes, 1)
+    assert.deepEqual(await walks(), [])
     const [recall] = cli('review')
     const [deferred] = cli('review', '--thread-id', 'web')
     assert.equal(recall.transcript, answer)
@@ -233,6 +247,41 @@ try {
     changed = false
     await click('refresh')
     await ready()
+    offline = true
+    for (const text of ['Offline answer one', 'Offline answer two']) {
+      await page.fill('#reply', text)
+      await click('finish')
+      await ready()
+      await page.getByText(/Waiting to sync/).waitFor()
+    }
+    assert.equal(writes, 2)
+    await page.fill('#reply', 'Still thinking')
+    await reopen()
+    assert.equal((await walks()).length, 3)
+    assert.equal(await page.inputValue('#reply'), 'Still thinking')
+    offline = false
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await ready()
+    assert.equal(writes, 4)
+    assert.equal((await walks()).length, 1)
+    assert.equal(await page.inputValue('#reply'), 'Still thinking')
+    const remote = cli('review', '--pending').map((a: {transcript: string}) => a.transcript)
+    assert.equal(remote.length, 4)
+    assert.ok(remote.includes('Offline answer one') && remote.includes('Offline answer two'))
+    assert.ok(!remote.includes('Still thinking'))
+    const second = await context.newPage()
+    await second.goto(origin)
+    await second.locator('#refresh:enabled').waitFor()
+    assert.equal(await second.inputValue('#reply'), 'Still thinking')
+    await page.fill('#reply', 'Latest draft')
+    await second.fill('#reply', 'Earlier tab')
+    await second.locator('#finish').click()
+    await second.getByText(/Couldn’t save on this device/).waitFor()
+    assert.equal((await walks())[0].drafts[0].transcript, 'Latest draft')
+    assert.equal(writes, 4)
+    await second.close()
+    await page.fill('#reply', '')
+    assert.deepEqual(await walks(), [])
     denied = true
     await click('refresh')
     await page.getByText('Couldn’t connect').waitFor()
@@ -280,7 +329,7 @@ try {
     await page.getByRole('button', {name:'Finish walk'}).waitFor()
     await ready()
     assert.equal(logins, 3)
-    assert.equal(writes, 2)
+    assert.equal(writes, 4)
     assert.equal(await page.inputValue('#reply'), unsent)
     await page.reload()
     await ready()
@@ -290,6 +339,7 @@ try {
     await click('logout')
     await page.locator('#bluesky:enabled').waitFor()
     assert.equal(await localQuestions(), '')
+    assert.deepEqual(await walks(), [])
     assert.ok(!await page.evaluate(() => Object.keys(sessionStorage).some(k => k.startsWith('lm:walk:'))))
     await page.reload()
     await page.locator('#bluesky:enabled').waitFor()

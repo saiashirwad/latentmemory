@@ -72,10 +72,10 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     client = new BrowserOAuthClient({...options, responseMode: 'fragment',
       onSessionDeleted(did) {
         // During an OAuth callback the SDK revokes the previous grant before
-        // installing its replacement. Preserve the same tab's DID-bound draft.
+        // installing its replacement. Preserve local replies through renewal.
         if (session?.did !== did) return
         if (walk) walk.stop()
-        else storageFor(did).clear()
+        else storageFor(did).forgetQuestions()
         walk = undefined
         session = undefined
         welcome('Signed out. Sign in again to continue.')

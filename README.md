@@ -12,7 +12,7 @@ The iPhone and your agent sign in independently to the same AT Protocol account.
 
 [Sign in on the web](https://latentmemory.app/) with Bluesky or your AT Protocol handle. If your provider supports Spaces and you don’t have one yet, choose **Create my Space**. Use the same account on your iPhone and Mac. Each client keeps its own sign-in.
 
-At your desk, type or use your computer’s dictation. Choose a topic to jump to a question, or use the arrows to move between questions. **Finish walk** sends all your drafts together to your Space for your agent to read. If you previously gave the website read-only access, choose **Allow replies** once before finishing.
+At your desk, type or use your computer’s dictation. Choose a topic to jump to a question, or use the arrows to move between questions. **Finish walk** saves all your replies together on this device. The site syncs them to your Space right away if it can, or when you reconnect or reopen the site. If you previously gave the website read-only access, choose **Allow replies** once before finishing.
 
 Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CLI installs its pinned Node dependencies on first use. Sign in to Xcode, connect an unlocked iPhone with Developer Mode enabled, and run these commands in this checkout. Substitute your handle.
 
@@ -68,7 +68,7 @@ Cloudflare serves the [website](https://latentmemory.app/), the [web registratio
 
 The website can create your personal Space on request, read the app collection and append a walk. It cannot edit or delete records. After restoring your session, it shows cached questions for that account and checks the owner, personal policy and record versions in the background. When versions change, it fetches the collection directly from your provider. This can include transcripts and feedback.
 
-The browser keeps prompts and visible context in local storage. It discards a cache older than seven days when you return. Drafts use this tab’s session storage, so you can reload while writing. Finish before closing the tab. Sign out to clear the account’s question cache and this tab’s drafts.
+The browser keeps prompts and visible context in local storage. It discards a question cache older than seven days when you return. Drafts and finished walks awaiting sync are stored separately by account. Only finished walks sync. A confirmed upload removes its local copy. If a question changed or closed, the site returns the reply to drafts for you to review. Clearing browser data can erase unsynced work.
 
 Maintainers can run the browser test with Chrome, Node 26 and the Mac and disposable PDS dependencies installed as above. It uses an isolated account on loopback. Only the last two checks use the live registrations. They stop at sign-in, before consent.
 

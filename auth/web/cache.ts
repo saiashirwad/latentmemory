@@ -1,10 +1,29 @@
 import {isQuestion, type Snapshot, type Walk} from './questions.ts'
 
-// Never use a cached identity to select an account. Call only after the SDK
-// has restored the session, then use the DID of that session for both stores.
+type LocalWalk = Walk & {queued: boolean}
+
+export const newWalk = (): Walk => ({id: crypto.randomUUID(), drafts: []})
+
+function decodeWalk(data: string | null): LocalWalk | undefined {
+  if (!data) return
+  try {
+    const saved: LocalWalk = JSON.parse(data)
+    const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+    if (uuid.test(saved.id) && (saved.queued === undefined || typeof saved.queued === 'boolean') &&
+        Array.isArray(saved.drafts) && saved.drafts.length && saved.drafts.every(d =>
+      isQuestion(d.question) && uuid.test(d.id) && typeof d.transcript === 'string' &&
+      typeof d.createdAt === 'string' && Number.isFinite(Date.parse(d.createdAt)))) return saved
+  } catch { /* Don't overwrite an unreadable walk. */ }
+}
+
+// The OAuth session supplies the DID. Never select an account from cached data.
 export function storageFor(did: string) {
   const questions = 'lm:questions:1:' + did
-  const replies = 'lm:walk:1:' + did
+  const prefix = 'lm:walk:2:' + did + '/'
+  const tabDraft = 'lm:walk:1:' + did
+  // Refuse a stale editor's write if another tab has edited, finished or
+  // synced the same walk since we opened it.
+  const originals = new WeakMap<Walk, string>()
 
   function forgetQuestions() {
     try { localStorage.removeItem(questions) } catch { /* Browser storage unavailable. */ }
@@ -26,28 +45,65 @@ export function storageFor(did: string) {
     catch { forgetQuestions() }
   }
 
-  function readWalk(): Walk {
-    try {
-      const saved: Walk = JSON.parse(sessionStorage.getItem(replies) ?? 'null')
-      const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
-      if (saved && uuid.test(saved.id) && Array.isArray(saved.drafts) && saved.drafts.every(d =>
-        isQuestion(d.question) && uuid.test(d.id) && typeof d.transcript === 'string' &&
-        typeof d.createdAt === 'string' && Number.isFinite(Date.parse(d.createdAt)))) return saved
-    } catch { /* The editor also works in memory. */ }
-    return {id: crypto.randomUUID(), drafts: []}
+  // A single setItem moves a draft to the outbox. Each completed walk has
+  // its own key, so an acknowledgement never deletes a newer walk.
+  function save(walk: Walk, queued: boolean) {
+    const key = prefix + walk.id
+    const data = JSON.stringify({...walk, queued})
+    try { localStorage.setItem(key, data) }
+    catch {
+      // Prompts are replaceable. Unsent replies take priority under quota.
+      forgetQuestions()
+      localStorage.setItem(key, data)
+    }
+    originals.set(walk, data)
   }
 
-  function rememberWalk(walk?: Walk) {
+  function walks() {
+    const result: LocalWalk[] = []
     try {
-      if (walk?.drafts.length) sessionStorage.setItem(replies, JSON.stringify(walk))
-      else sessionStorage.removeItem(replies)
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(prefix)) continue
+        const data = localStorage.getItem(key)
+        const entry = decodeWalk(data)
+        if (data && entry && key === prefix + entry.id) {
+          originals.set(entry, data)
+          result.push(entry)
+        }
+      }
+    } catch { /* The editor can still be used to compose and copy text. */ }
+    return result.sort((a, b) => a.drafts[0].createdAt.localeCompare(b.drafts[0].createdAt))
+  }
+
+  function readWalk(): Walk {
+    // A tab opened before durable storage was deployed may still have text.
+    try {
+      const draft = decodeWalk(sessionStorage.getItem(tabDraft))
+      if (draft && !localStorage.getItem(prefix + draft.id)) save(draft, false)
+      sessionStorage.removeItem(tabDraft)
+    } catch { /* Preserve the previous copy if storage is full. */ }
+    return walks().find(w => !w.queued) ?? newWalk()
+  }
+
+  function rememberWalk(walk: Walk, queued = false) {
+    try {
+      const key = prefix + walk.id
+      if (localStorage.getItem(key) !== (originals.get(walk) ?? null)) return false
+      if (walk.drafts.length) save(walk, queued)
+      else localStorage.removeItem(key)
       return true
     } catch { return false }
   }
 
-  function clear() {
-    forgetQuestions()
-    rememberWalk()
+  function remove(walk: Walk) {
+    const key = prefix + walk.id
+    if (localStorage.getItem(key) === originals.get(walk)) localStorage.removeItem(key)
   }
-  return {readQuestions, rememberQuestions, forgetQuestions, readWalk, rememberWalk, clear}
+
+  function reopen(walk: Walk) {
+    if (localStorage.getItem(prefix + walk.id) === originals.get(walk)) save(walk, false)
+  }
+
+  return {readQuestions, rememberQuestions, forgetQuestions, readWalk, rememberWalk, walks, remove, reopen,
+    isWalkKey: (key: string | null) => !!key?.startsWith(prefix)}
 }

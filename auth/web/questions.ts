@@ -118,7 +118,7 @@ export function personalLibrary(account: OAuthSession, signal: AbortSignal) {
       if (prior.uri !== uri || value?.$type !== collection || value.kind !== 'walks' || value.id !== walk.id ||
           !Array.isArray(value.attempts) || value.attempts.length !== attempts.length ||
           !attempts.every((a, i) => Object.entries(a).every(([k, v]) => value.attempts[i]?.[k] === v))) {
-        throw new SpaceError('Conflict', 'A different walk already has this ID. Your answers are still in this tab.')
+        throw new SpaceError('Conflict', 'A different walk already has this ID. Your answers are still on this device.')
       }
     }
     await open()
