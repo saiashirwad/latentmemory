@@ -7,6 +7,27 @@ Run commands from the root of the Spaces checkout. Use Node 26 and npm. Sync run
 3. Run `./lm mcp-config`. Register its `latentmemory` stdio entry using your agent host’s MCP configuration tool. Keep this checkout available. After changing accounts, restart the MCP process.
 4. Verify by listing notebooks. Ask before creating a real question. Never generate a deck to test the connection.
 
+## Executor on this Mac
+
+Use [Executor 1.6.12](https://github.com/UsefulSoftwareCo/executor/tree/v1.6.12) for its local stdio integration. These instructions target its local daemon on `localhost:4788`. The v2 beta has a different app model.
+
+```sh
+npm install -g executor@1.6.12
+./lm executor you.bsky.social
+```
+
+If you already signed in with `./lm login`, just run `./lm executor`. The command registers this checkout as the local `latentmemory` integration, confirms the add-server prompt for that exact command, and verifies all nine tool names. Repeating it checks the existing registration. It leaves other integrations and approval policies alone.
+
+Point your MCP client at `executor mcp --mode passthrough --no-artifacts` using the local Executor profile. Executor starts on demand. Use its `search` tool with integration `latentmemory`, then `invoke` with the returned tool ID. To check the connection from a shell, run this read-only command.
+
+```sh
+executor call tools latentmemory org default list_notebooks '{}' --base-url http://localhost:4788
+```
+
+Executor stores the launch command and the path to the Mac sign-in. Its default connection uses no extra credential. The child process reads the same OAuth session as `./lm` and refreshes it on demand. Concurrent clients coordinate refresh. Treat local Executor clients as authorized to access the personal Space. Tool inputs and results go through Executor. Keep the checkout and the registered Node binary available.
+
+The [account provider controls the lifetime of the grant](https://atproto.com/specs/oauth#tokens-and-session-lifetime). If it ends, run `./lm login your.handle` once on the Mac. The same account can reconnect without registering tools again. To switch accounts, log out, sign in to the other account, then restart any long-running MCP clients and the local Executor daemon. Sign in separately on the iPhone. If an agent host cached an older tool list, reopen its session.
+
 ## A deferred decision
 
 Use the stable ID of the conversation asking the question. The quote, reason and optional brief are visible on the phone. Leave out secrets and unrelated code. These commands illustrate an explicitly requested question.

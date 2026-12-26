@@ -25,6 +25,10 @@ Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CL
 
 Your account host can read the synced text. A personal Space keeps it off the public feed. Audio, unfinished answers and demo data stay on the iPhone. Offline text and cached history stay on the device across sign-out. Reconnecting the same account makes them available again.
 
+## One Mac sign-in for your agents
+
+The CLI, direct MCP server and local Executor share a saved AT grant. Run `./lm executor` to register or check an existing sign-in with Executor 1.6.12. See [Executor setup](mac/README.md#executor-on-this-mac) for a fresh install. The iPhone signs in separately.
+
 ## Study on a walk
 
 Tap **Hint** for a nudge. Once you’ve spoken or typed an answer, tap **Reference answer** to compare it. You can also reopen it in **Answer history**. Open-ended prompts can leave both fields out.
