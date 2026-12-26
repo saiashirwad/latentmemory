@@ -59,15 +59,18 @@ export async function approve(account: Account, input: string) {
   const page = new URL(JSON.parse(result).url)
   assert.equal(page.origin, origin)
   assert.equal(page.pathname, '/oauth/authorize/redirect')
-  assert.equal(page.searchParams.get('redirect_mode'), 'query')
+  const mode = page.searchParams.get('redirect_mode')
+  assert.ok(mode === 'query' || mode === 'fragment')
   const callback = new URL(page.searchParams.get('redirect_uri')!)
   assert.equal(callback.protocol, 'http:')
   assert.equal(callback.hostname, '127.0.0.1')
   assert.ok(!callback.username && !callback.password)
+  const params = mode === 'fragment' ? new URLSearchParams() : callback.searchParams
   for (const name of ['iss', 'state', 'code']) {
     const value = page.searchParams.get(name)
     assert.ok(value)
-    callback.searchParams.set(name, value)
+    params.set(name, value)
   }
+  if (mode === 'fragment') callback.hash = params.toString()
   return { redirect: callback.href }
 }

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#042d32">
+  <meta name="description" content="Your agent leaves questions for your walk. Think out loud and bring your answers back to your personal AT Protocol Space.">
+  <link rel="canonical" href="https://latentmemory.app/">
+  <title>Latent Memory</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="preload" href="/outfit.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="landscape" aria-hidden="true"></div>
+  <header>
+    <a class="brand" href="/" aria-label="Latent Memory home">
+      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 15v6 M11 9v18 M18 3v30 M25 10v16 M32 15v6"/>
+      </svg>Latent Memory
+    </a>
+    <button class="plain help" id="help">How it works <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.6 2.6 0 1 1 4.1 2.1Q12 12 12 13.4M12 16.7v.1"/></svg></button>
+  </header>
+  <main>
+    <section id="welcome">
+      <h1>Take a question<br><em>for a walk.</em></h1>
+      <p class="intro">Your agent asks. You think out loud.</p>
+      <div class="actions">
+        <button id="bluesky" class="primary" disabled>
+          <!-- Bluesky mark from Simple Icons, CC0. -->
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026"/></svg>
+          Sign in with Bluesky
+        </button>
+        <button class="secondary" id="other" disabled>Use an AT Protocol handle <span aria-hidden="true">↗</span></button>
+      </div>
+    </section>
+    <section id="custom" hidden>
+      <h1 class="smaller">Your handle</h1>
+      <p class="intro">Sign in with your AT Protocol provider.</p>
+      <form id="handle-form" class="actions">
+        <label class="field"><span aria-hidden="true">@</span>
+          <input id="handle" type="text" aria-label="AT Protocol handle" placeholder="you.example.com" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+        </label>
+        <button class="primary" type="submit">Continue <span aria-hidden="true">→</span></button>
+        <button type="button" class="secondary" id="back">Back</button>
+      </form>
+    </section>
+    <section id="loading" hidden><p class="intro" role="status" id="activity">Connecting…</p></section>
+    <section id="account" hidden>
+      <p class="identity" id="identity"></p>
+      <h1 class="smaller" id="heading" tabindex="-1"></h1>
+      <p class="intro" id="message"></p>
+      <div class="actions">
+        <button class="primary" id="action"></button>
+        <button class="secondary" id="logout">Sign out</button>
+      </div>
+    </section>
+    <p role="alert" id="error"></p>
+    <noscript>Enable JavaScript to sign in with your account.</noscript>
+  </main>
+  <footer><a href="/privacy">Privacy</a></footer>
+  <dialog id="details" aria-labelledby="details-title">
+    <div class="dialog-head">
+      <h2 id="details-title">How it works</h2>
+      <form method="dialog"><button aria-label="Close" class="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button></form>
+    </div>
+    <div id="guide">
+      <h3>Connect your account</h3>
+      <p>Use the same Bluesky or AT Protocol account here, on your iPhone and with your agent. Each signs in separately to the same personal Space.</p>
+      <h3>Leave a question for later</h3>
+      <p>Ask your agent to save a question for your next walk. Open LM Space on your iPhone and choose a topic.</p>
+      <h3>Talk it through</h3>
+      <p>Record your answer. When you end the walk, your agent can read what you said. Audio stays on your phone.</p>
+      <details><summary>Set up your Mac</summary>
+        <p>In the Latent Memory checkout, run these commands and register the MCP server with your agent.</p>
+        <pre id="setup">./lm login your.handle
+./lm mcp-config</pre>
+        <p>Already using local Executor 1.6.12? Run <code>./lm executor</code> after sign-in.</p>
+      </details>
+    </div>
+    <div id="questions" hidden aria-live="polite"></div>
+  </dialog>
+</body>
+</html>

@@ -1,5 +1,4 @@
-// Only public metadata is served on Cloudflare. Both callbacks stay on the
-// device that initiated sign-in. iOS chooses an ephemeral port at runtime.
+// Both native clients use device-local callbacks. iOS chooses a port at runtime.
 const common = {
   application_type: 'native',
   scope: 'atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&action=create&manage=create',
@@ -22,4 +21,18 @@ export const clients = {
     client_name: 'Latent Memory for Mac',
     redirect_uris: ['http://127.0.0.1:48137/callback'],
   },
+} as const
+
+// The browser connects independently. It can provision the personal Space
+// and read it, but has no grant to write or delete any entries.
+export const webClient = {
+  ...common,
+  application_type: 'web',
+  client_id: 'https://latentmemory.app/client-metadata.json',
+  client_uri: 'https://latentmemory.app/',
+  client_name: 'Latent Memory',
+  logo_uri: 'https://latentmemory.app/icon.png',
+  policy_uri: 'https://latentmemory.app/privacy',
+  redirect_uris: ['https://latentmemory.app/'],
+  scope: 'atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&manage=create',
 } as const

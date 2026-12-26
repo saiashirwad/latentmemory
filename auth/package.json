@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit --strict --target esnext --module nodenext --types node --skipLibCheck --allowImportingTsExtensions alchemy.run.ts build.ts",
+    "check": "tsc --noEmit --strict --target esnext --module nodenext --types node --skipLibCheck --allowImportingTsExtensions alchemy.run.ts build.ts build-web.ts web/main.ts test-web.ts",
     "plan": "alchemy plan --stage prod",
-    "deploy": "alchemy deploy --stage prod"
+    "deploy": "alchemy deploy --stage prod",
+    "build:web": "node build-web.ts",
+    "test": "npm run build:web && node test-web.ts"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -13,6 +15,12 @@
     "@types/node": "26.6.12",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@atproto/oauth-client-browser": "0.6.2",
+    "@atproto/syntax": "0.8.0"
   }
 }
