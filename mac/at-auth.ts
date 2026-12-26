@@ -3,12 +3,13 @@ import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {isValidDid} from '@atproto/syntax'
 import {clients} from '../auth/clients.ts'
+import {library} from '../auth/space.ts'
 import {InputError} from './records.ts'
 import {personalOAuth, privatePath, type Resolver} from './personal-oauth.ts'
 import {spaceScope, type Account} from './personal-space.ts'
 
 export type {Account}
-export const library = {spaceType: 'app.latentmemory.library', skey: 'personal', collection: 'app.latentmemory.entry'}
+export {library}
 export const authHome = resolve(process.env.LM_AT_HOME || join(homedir(), 'Library/Application Support/LatentMemoryAT'))
 
 // This client can add entries and read its own repository. It has no

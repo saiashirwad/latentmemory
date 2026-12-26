@@ -1,12 +1,12 @@
 import {SpaceRef, ensureValidNsid, ensureValidRecordKey} from '@atproto/syntax'
 import type {OAuthSession} from '@atproto/oauth-client-node'
 import {Effect, Schema} from 'effect'
+import {SpaceError, spaceRequest, verifySpace} from '../auth/space.ts'
+export {SpaceError}
 
 export type Account = Pick<OAuthSession, 'did' | 'fetchHandler'>
 export type Library = {spaceType: string, skey: string, collection: string}
 type Access = 'read_self' | 'create' | 'update' | 'delete'
-
-const policy = {$type: 'com.atproto.personalspace.policy'}
 
 function checked({spaceType, skey, collection}: Library) {
   ensureValidNsid(spaceType)
@@ -33,18 +33,6 @@ const page = Schema.decodeUnknownSync(Schema.Struct({
 }))
 export type SpaceRecord = ReturnType<typeof page>['records'][number]
 
-export class SpaceError extends Error {
-  readonly code: string
-  readonly status: number
-  constructor(code: string, message: string, status = 0) {
-    super(message)
-    this.code = code
-    this.status = status
-  }
-}
-
-type Method = 'getSpace' | 'createSpace' | 'getRecord' | 'listRecords' | 'createRecord' | 'putRecord' | 'deleteRecord'
-
 // No public repository fallback. Scope the collection and account at client
 // construction. A caller can only supply the key and application fields.
 export function personalSpace(account: Account, library: Library) {
@@ -54,41 +42,11 @@ export function personalSpace(account: Account, library: Library) {
   const space = ref.toString()
   const target = {space, repo, collection}
 
-  async function call(method: Method, data: Record<string, unknown>) {
-    const read = method.startsWith('get') || method.startsWith('list')
-    const query = read ? '?' + new URLSearchParams(data as Record<string, string>) : ''
-    const path = ('/xrpc/com.atproto.space.' + method + query) as `/${string}`
-    const response = await account.fetchHandler(path, {
-      signal: AbortSignal.timeout(20_000), redirect: 'error',
-      ...(!read && {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(data)}),
-    })
-    if (!response.ok) {
-      const result = await response.json().catch(() => undefined)
-      throw new SpaceError(result?.error ?? 'HTTP', 'Personal Space request failed (HTTP ' + response.status + ').', response.status)
-    }
-    return response.status === 204 ? {} : await response.json()
-  }
-
-  async function verify(create: boolean) {
-    let result
-    try { result = await call('getSpace', {space}) }
-    catch (error) {
-      if (!create || !(error instanceof SpaceError && error.code === 'SpaceNotFound')) throw error
-      try { await call('createSpace', {spaceType, skey, policy}) }
-      catch (race) {
-        if (!(race instanceof SpaceError && race.code === 'SpaceAlreadyExists')) throw race
-      }
-      result = await call('getSpace', {space})
-    }
-    if (result?.space !== space || result?.policy?.$type !== policy.$type) {
-      throw new SpaceError('Policy', 'Expected your own personal Space. Refusing a shared or different Space.')
-    }
-    return {space}
-  }
+  const call = spaceRequest(account)
 
   function operation<T>(work: () => Promise<T>, create = false) {
     return Effect.tryPromise({
-      try: async () => { await verify(create); return work() },
+      try: async () => { await verifySpace(call, space, library, create); return work() },
       catch: error => error instanceof SpaceError ? error :
         new SpaceError('Unexpected', 'Could not confirm the personal Space response. Check connectivity and sign-in.'),
     })
