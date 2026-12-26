@@ -31,7 +31,7 @@
   }
 </script>
 
-<h1>Think out loud.</h1>
+<h1>Take a thought<br />for a walk.</h1>
 <form id="handle" onsubmit={submit}>
   <span aria-hidden="true">@</span>
   <input
