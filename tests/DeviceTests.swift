@@ -48,23 +48,28 @@ final class DeviceTests: XCTestCase {
     func testDemoWalksAreSeparateAndStayLocal() throws {
         let store = WalkStore(demoCards: Card.samples, directory: directory)
         let walk = Walk(store: store)
+        let counts = ["Rust": 3, "System design": 3, "Thinking aloud": 3, "AT Protocol": 5,
+                      "Databases": 5, "Networking": 5, "Agent design": 5, "Product sense": 5, "Everyday puzzles": 5]
+        XCTAssertEqual(Dictionary(grouping: Card.samples, by: \.notebook).mapValues(\.count), counts)
         XCTAssertEqual(Set(Card.samples.map(\.id)).count, Card.samples.count)
-        for name in ["System design", "Thinking aloud"] {
+        XCTAssertEqual(Set(Card.samples.map(\.prompt)).count, Card.samples.count)
+        for (name, count) in counts {
             let first = try XCTUnwrap(walk.available.first { $0.notebook == name })
             walk.begin(Shelf(first))
             XCTAssertEqual(walk.shelf.label, name + " · Demo")
-            XCTAssertEqual(walk.queue.count, 3)
-            XCTAssertTrue(walk.queue.allSatisfy { $0.sample && $0.notebook == name && $0.reason != nil })
+            XCTAssertEqual(walk.queue.count, count)
+            XCTAssertTrue(walk.queue.allSatisfy { $0.sample && $0.notebook == name })
+            if name != "Rust" { XCTAssertTrue(walk.queue.allSatisfy { $0.reason?.isEmpty == false }) }
             for card in walk.queue {
                 walk.edit("Thinking through " + card.id)
                 walk.advance(saving: true)
             }
             walk.finish()
-            XCTAssertEqual(walk.answers.count, 3)
+            XCTAssertEqual(walk.answers.count, count)
             XCTAssertTrue(walk.held.isEmpty)
         }
         let reopened = WalkStore(demoCards: Card.samples, directory: directory)
-        XCTAssertEqual(reopened.attempts.count, 6)
+        XCTAssertEqual(Set(reopened.attempts.map(\.cardId)), Set(Card.samples.map(\.id)))
         XCTAssertEqual(reopened.pendingCount, 0)
     }
 

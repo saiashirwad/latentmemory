@@ -19,7 +19,7 @@ Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CL
 ```
 
 1. Approve the requested account in your browser. Login opens or creates its personal Latent Memory Space. Use a test account until you understand the privacy model.
-2. Open **LM Space**, the mint icon. Sign in with the same handle. To try it without an account, close the sheet. Tap the notebook name and choose **Start walk** beside **System design**, **Thinking aloud** or **Rust**. Each demo has three questions. Reopen sign-in through the question menu → **Personal Space**.
+2. Open **LM Space**, the mint icon. Sign in with the same handle. To try it without an account, close the sheet. Tap the notebook name and choose **Start walk** beside a topic. There are 39 demo questions across nine topics, from databases and AT Protocol to everyday puzzles. Reopen sign-in through the question menu → **Personal Space**.
 3. Register the **latentmemory-at** entry printed by the third command in your agent host. Use the server associated with the library you intend to use. [Agent setup and CLI examples](mac/README.md).
 4. Ask the agent to leave one question. Open the app, or tap **Sync now**. Record or type, save, then end the walk. Ask the original agent to read its replies.
 
