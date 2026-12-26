@@ -1,9 +1,9 @@
-import {DatabaseSync} from 'node:sqlite'
-
+import type {DatabaseSync} from 'node:sqlite'
+import {Schema} from 'effect'
 import {handoff} from './handoff.ts'
-import {withStudy, type Study, type Publish, type Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
+import {Text, withStudy, type Study, type Publish, type Attempt, InputError, type Card, type Assessment, type Question} from './records.ts'
 
-type Page = {limit?: number, offset?: number, threadId?: string}
+type Page = {limit: number, offset?: number, threadId?: string}
 type Search = Page & {notebook?: string, query?: string}
 type Review = Page & {sessionId?: string, cardId?: string, pending?: boolean}
 
@@ -12,8 +12,9 @@ type Evaluation = typeof Attempt.Type & Pick<typeof Card.Type, 'notebook' | 'pro
 
 export type Store = ReturnType<typeof buildStore>
 
+const isText = Schema.is(Text)
 function text(value: string, key: string) {
-  if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
+  if (!isText(value)) {
     throw new InputError(`Expected nonempty text for ${key}`)
   }
   return value
@@ -67,7 +68,7 @@ export function buildStore(db: DatabaseSync, {id, publish}: {
         SELECT notebook FROM cards UNION ALL SELECT notebook FROM questions
       ) GROUP BY notebook ORDER BY notebook
     `).all(),
-    find({notebook, threadId, query = '', limit, offset = 0}: Search = {}) {
+    find({notebook, threadId, query = '', limit, offset = 0}: Search) {
       const cards = threadId !== undefined
         ? questions(threadId).filter(q => notebook == null || q.notebook === notebook)
         : db.prepare('SELECT * FROM cards WHERE (? IS NULL OR notebook = ?) ORDER BY rowid')
@@ -76,7 +77,7 @@ export function buildStore(db: DatabaseSync, {id, publish}: {
       const matches = needle ? cards.filter((card: Record<string, unknown>) =>
         [card.prompt, card.context, card.notebook, card.quote, card.reason, card.brief, card.hint, card.answer]
           .some(part => typeof part === 'string' && part.toLowerCase().includes(needle))) : cards
-      return matches.slice(offset, limit === undefined ? undefined : offset + limit).map(withStudy)
+      return matches.slice(offset, offset + limit).map(withStudy)
     },
     add({notebook = 'Inbox', prompt, context = '', hint, answer}: Study & {notebook?: string, prompt: string, context?: string}) {
       const name = text(notebook, 'notebook').trim()
@@ -89,7 +90,7 @@ export function buildStore(db: DatabaseSync, {id, publish}: {
       publish('cards', card)
       return card
     },
-    sessions({threadId, limit = -1, offset = 0}: Page = {}) {
+    sessions({threadId, limit, offset = 0}: Page) {
       if (threadId === undefined) return sessions.all(limit, offset)
       return db.prepare(`
         SELECT sessionId, count(*) AS total, max(datetime(createdAt, 'subsec')) AS lastAttempt,
@@ -98,7 +99,7 @@ export function buildStore(db: DatabaseSync, {id, publish}: {
         ORDER BY lastAttempt DESC, max(sequence) DESC LIMIT ? OFFSET ?
       `).all(threadId, limit, offset)
     },
-    review({threadId, sessionId, cardId, pending = false, limit = -1, offset = 0}: Review = {}) {
+    review({threadId, sessionId, cardId, pending = false, limit, offset = 0}: Review) {
       if (threadId !== undefined) {
         return db.prepare(`
           SELECT * FROM threadReplies WHERE threadId = ?

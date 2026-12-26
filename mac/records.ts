@@ -27,13 +27,13 @@ export const Question = Schema.Struct({
 export const Receipt = Schema.Struct(base)
 export const Resolution = Schema.Struct({...base, attemptId: Text})
 export const tables = {
-  cards: Card, attempts: Attempt, assessments: Assessment,
-  questions: Question, replies: Attempt, receipts: Receipt, resolutions: Resolution,
+  cards: Card, assessments: Assessment,
+  questions: Question, receipts: Receipt, resolutions: Resolution,
 }
 export type Table = keyof typeof tables
 export type Row = (typeof tables)[Table]['Type']
 
-export type Publish = (kind: Exclude<Table, 'attempts' | 'replies'>, row: Row) => void
+export type Publish = (kind: Table, row: Row) => void
 
 export class InputError extends Error {
   readonly status: number

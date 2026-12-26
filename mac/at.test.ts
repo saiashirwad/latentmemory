@@ -8,6 +8,7 @@ import {join} from 'node:path'
 import {createInterface} from 'node:readline'
 import test from 'node:test'
 import {Effect} from 'effect'
+import {commands} from './agent.ts'
 import {oauth} from './at-auth.ts'
 import {space, spaceAgent} from './at-space.ts'
 
@@ -135,6 +136,35 @@ const uri = 'at:space/' + did + '/app.latentmemory.library/personal'
 const collection = 'app.latentmemory.entry'
 const policy = 'com.atproto.personalspace.policy'
 const createdAt = '2026-12-25T08:00:00.000Z'
+
+test('MCP schemas enforce closed arguments and the same page limits as CLI dispatch', async () => {
+  for (const {tool} of commands) assert.equal(tool.inputSchema.additionalProperties, false)
+  const records = Array.from({length: 52}, (_, i) => ({
+    collection, rkey: 'cards-' + i,
+    value: {$type: collection, kind: 'cards', id: String(i), createdAt, notebook: 'Rust', prompt: String(i), context: ''},
+  }))
+  const {dispatch} = space({
+    did, async fetchHandler(path) {
+      if (path.includes('getSpace')) return Response.json({space: uri, policy: {$type: policy}})
+      assert.ok(path.includes('listRecords'))
+      return Response.json({records})
+    },
+  })
+  const run = (command: string, args: object) => Effect.runPromise(dispatch(command, args))
+  assert.equal((await run('Notebooks', {}) as object[]).length, 1)
+  await assert.rejects(run('Notebooks', {unused: 'secret'}), {message: 'Invalid arguments for list_notebooks. Expected no fields'})
+  await assert.rejects(run('Add', {prompt: 'secret', unused: true}), (error: Error) => {
+    assert.match(error.message, /Invalid arguments for add_card/)
+    assert.doesNotMatch(error.message, /secret/)
+    return true
+  })
+  assert.equal((await run('Find', {}) as object[]).length, 50)
+  assert.equal((await run('Find', {offset: 50}) as object[]).length, 2)
+  assert.equal((await run('Find', {limit: 1}) as object[]).length, 1)
+  for (const args of [{limit: 0}, {limit: 201}, {limit: null}, {offset: -1}, {offset: 1.1}, {offset: 2 ** 53}]) {
+    await assert.rejects(run('Find', args), /Invalid arguments/)
+  }
+})
 
 test('only the personal policy can open, and policy changes abort publication', async () => {
   let reads = 0

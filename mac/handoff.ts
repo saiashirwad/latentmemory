@@ -1,5 +1,4 @@
 import type {DatabaseSync} from 'node:sqlite'
-import {Schema} from 'effect'
 import {withStudy, type Publish, InputError, Question, type Receipt, type Resolution} from './records.ts'
 
 type Ask = Omit<typeof Question.Type, 'id' | 'createdAt' | 'notebook' | 'brief'> & {
@@ -75,7 +74,7 @@ export function handoff(db: DatabaseSync, publish: Publish, id: (...parts: strin
 
   return {
     ask({notebook = 'Inbox', prompt, quote, threadId, reason, brief = '', ...study}: Ask) {
-      const q = Schema.decodeUnknownSync(Question)({
+      const q = Question.make({
         id: id('questions', threadId, notebook.trim(), prompt.trim()), createdAt: new Date().toISOString(), notebook: notebook.trim(),
         threadId, prompt: prompt.trim(), quote, reason, brief, ...study,
       })
