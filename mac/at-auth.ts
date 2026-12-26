@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {isValidDid} from '@atproto/syntax'
+import {clients} from '../auth/clients.ts'
 import {InputError} from './records.ts'
 import {personalOAuth, privatePath, type Resolver} from './personal-oauth.ts'
 import {spaceScope, type Account} from './personal-space.ts'
@@ -14,7 +15,8 @@ export const authHome = resolve(process.env.LM_AT_HOME || join(homedir(), 'Libra
 // permission to replace entries, delete them, or change Space membership.
 export function oauth(home = authHome, resolver: Resolver = {}) {
   const scope = spaceScope(library, ['read_self', 'create'], true)
-  return personalOAuth({scope, home, port: 48137}, resolver)
+  const registration = resolver.allowHttp ? undefined : clients.mac
+  return personalOAuth({scope, home, port: 48137, registration}, resolver)
 }
 
 // Only the local test PDS uses password sessions. Never send test credentials

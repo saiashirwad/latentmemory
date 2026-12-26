@@ -24,20 +24,32 @@ function browser(url: URL) {
 
 export type Resolver = Pick<NodeOAuthClientOptions, 'allowHttp' | 'plcDirectoryUrl' | 'handleResolver'>
 
-// A separate credential directory and loopback port per app. Production
-// distribution requires hosted client metadata and a registered redirect.
-export function personalOAuth(options: {home: string, port: number, scope: string}, resolver: Resolver = {}) {
+// A separate credential directory and loopback port per app. Omit the
+// registration only for a development client (including disposable tests).
+type Registration = {client_id: `https://${string}`, client_name: string, scope: string, redirect_uris: readonly string[]}
+type SavedSession = NodeSavedSession & {clientId?: string}
+
+export function personalOAuth(options: {
+  home: string, port: number, scope: string, registration?: Registration
+}, resolver: Resolver = {}) {
   const {home, port, scope} = options
   const callback = 'http://127.0.0.1:' + port + '/callback'
-  const clientId = 'http://localhost?' + new URLSearchParams({scope, redirect_uri: callback})
   mkdirSync(home, {mode: 0o700, recursive: true})
   privatePath(home, true)
   const file = join(home, 'session.json')
-  const read = (): NodeSavedSession | undefined => {
+  const read = (): SavedSession | undefined => {
     if (!existsSync(file)) return
     privatePath(file, false)
     return JSON.parse(readFileSync(file, 'utf8'))
   }
+  // Old sessions used the development ID. Keep it until the user signs out.
+  const saved = read()
+  const registration = saved && !saved.clientId ? undefined : options.registration
+  if (registration && (registration.scope !== scope || !registration.redirect_uris.includes(callback))) {
+    throw new LoginError('The requested permissions or callback differ from the published registration.')
+  }
+  const clientId = registration?.client_id ?? 'http://localhost?' + new URLSearchParams({scope, redirect_uri: callback})
+  if (saved?.clientId && saved.clientId !== clientId) throw new LoginError('The OAuth client changed. Use its original session directory.')
   const active = () => read()?.tokenSet.sub
   const remove = () => rmSync(file, {force: true})
   const states = new Map<string, NodeSavedState>()
@@ -47,6 +59,7 @@ export function personalOAuth(options: {home: string, port: number, scope: strin
   const client = new NodeOAuthClient({
     ...resolver,
     clientMetadata: {
+      ...(registration ? {application_type: 'native', client_name: registration.client_name} : {}),
       client_id: clientId, redirect_uris: [callback], scope, token_endpoint_auth_method: 'none',
       response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], dpop_bound_access_tokens: true,
     },
@@ -69,7 +82,7 @@ export function personalOAuth(options: {home: string, port: number, scope: strin
         if (current && current !== did) throw new LoginError('Sign out before changing accounts.')
         const temp = file + '.' + randomUUID()
         try {
-          writeFileSync(temp, JSON.stringify(session), {mode: 0o600, flag: 'wx', flush: true})
+          writeFileSync(temp, JSON.stringify({...session, clientId: registration?.client_id}), {mode: 0o600, flag: 'wx', flush: true})
           renameSync(temp, file)
         } finally { rmSync(temp, {force: true}) }
       },
