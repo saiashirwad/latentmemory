@@ -17,12 +17,13 @@ type Caller = {
 }
 type Method = 'getSpace' | 'createSpace' | 'getRecord' | 'listRecords' | 'createRecord' | 'putRecord' | 'deleteRecord'
 
-export function spaceRequest(account: Caller) {
+export function spaceRequest(account: Caller, lifetime?: AbortSignal) {
   return async (method: Method, data: Record<string, unknown>) => {
     const read = method.startsWith('get') || method.startsWith('list')
     const query = read ? '?' + new URLSearchParams(data as Record<string, string>) : ''
+    const timeout = AbortSignal.timeout(20_000)
     const response = await account.fetchHandler(`/xrpc/com.atproto.space.${method}${query}`, {
-      signal: AbortSignal.timeout(20_000), redirect: 'error', cache: 'no-store',
+      signal: lifetime ? AbortSignal.any([lifetime, timeout]) : timeout, redirect: 'error', cache: 'no-store',
       ...(!read && {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(data)}),
     })
     if (!response.ok) {
