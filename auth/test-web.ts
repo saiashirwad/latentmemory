@@ -34,6 +34,8 @@ try {
   const headers = Object.fromEntries(readFileSync(resolve(site.path, '_headers'),'utf8').split('\n/')[0].split('\n').slice(1)
     .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
   const provider = Promise.withResolvers<void>()
+  const sand = Promise.withResolvers<void>()
+  const assets = new Set<string>()
   let logins = 0
   let creates = 0
   let pages = 0
@@ -47,6 +49,9 @@ try {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
+      const name = url.pathname.split('/').pop()!.split('.')[0]
+      assets.add(name)
+      if (name === 'sand') await sand.promise
       return route.fulfill({path: resolve(site.path, url.pathname.slice(1) || 'index.html'), headers})
     }
     if (url.origin === auth && url.pathname === '/oauth/authorize') {
@@ -114,7 +119,13 @@ try {
     return page.locator('#heading').innerText()
   }
   try {
-    await page.goto(origin)
+    // A late texture must not leave a floating phone or block sign-in.
+    await page.goto(origin, {waitUntil: 'domcontentloaded'})
+    await page.locator('#sign-in:enabled').waitFor()
+    assert.ok(await page.locator('#play').isHidden())
+    sand.resolve()
+    await page.locator('walk-demo[data-ready]').waitFor()
+    for (const name of ['bend', 'tap', 'recall', 'DMMono']) assert.ok(!assets.has(name), 'Loaded ' + name + ' too early')
     // The narrated example must work under the site's CSP without a microphone.
     const demo = page.locator('#welcome')
     const audio = demo.locator('audio')
@@ -147,6 +158,8 @@ try {
     assert.ok(button)
     await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
     await page.locator('#welcome.recording .mic').waitFor()
+    await demo.locator('#finger[src]').evaluate(el => (el as HTMLImageElement).decode())
+    assert.ok(assets.has('recall') && assets.has('tap'))
     assert.deepEqual(await layout(), {aligned: true, chevron: 12, width: 64, height: 64, center: 196.5})
     assert.equal(await phone.locator('h2').evaluate(el => (el as HTMLElement).offsetTop), promptTop)
     await phone.locator('.topic').waitFor({state: 'hidden'})

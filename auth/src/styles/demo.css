@@ -145,6 +145,12 @@ body:has(#account:not([hidden])) .landscape::after {
     overflow: hidden;
     z-index: -1;
   }
+  /* Keep the phone, hand and terrain together until the first rendered frame. */
+  @media (scripting: enabled) {
+    .vista:not([data-ready]) .scene {
+      visibility: hidden;
+    }
+  }
   .scene {
     container-type: inline-size;
     position: absolute;
@@ -243,7 +249,7 @@ body:has(#account:not([hidden])) .landscape::after {
     pointer-events: none;
   }
   .hand {
-    background: url(../assets/walker.webp) center/cover;
+    background: url(../assets/walker.avif) center/cover;
     clip-path: url(#cut);
   }
   .hand:before {
@@ -273,7 +279,7 @@ body:has(#account:not([hidden])) .landscape::after {
     clip-path: polygon(42.9% 0, 59.6% 0, 59.8% 20%, 59% 49%, 56.4% 100%, 37.4% 100%, 41.2% 27%);
     background:
       linear-gradient(rgb(0 16 21 / var(--shadow, 0)) 0 100%),
-      url(../assets/walker.webp) center bottom / 100% 832.52% no-repeat;
+      url(../assets/walker.avif) center bottom / 100% 832.52% no-repeat;
   }
   .phone {
     position: absolute;

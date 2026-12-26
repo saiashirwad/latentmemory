@@ -25,9 +25,10 @@ try {
       if (!mobile) {
         const assets = await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => new URL(entry.name)).filter(url => url.pathname.startsWith('/assets/')).map(url => url.href))
-        for (const name of ['Outfit', 'elm', 'bend', 'tree', 'oak', 'sand', 'walker', 'tap']) {
+        for (const name of ['Outfit', 'elm', 'tree', 'oak', 'sand', 'walker']) {
           assert.ok(assets.some(asset => asset.includes('/' + name + '.')), 'Missing ' + name)
         }
+        assert.ok(!assets.some(asset => /\/(bend|tap|recall)\./.test(asset)), 'Loaded an offscreen asset')
         for (const path of new Set(assets)) {
           assert.match(new URL(path).pathname, /\.[\w-]{8,}\.\w+$/)
           const result = await page.request.head(path)

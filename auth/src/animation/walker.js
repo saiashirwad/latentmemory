@@ -63,21 +63,12 @@ function textureArt(image) {
   ctx.clip(new Path2D(
     'M1235 0H1536V572H1493Q1466 525 1467 524Q1446 519 1436 485C1414 432 1409 392 1394 356' +
     'Q1376 323 1379 294L1364 282L1348 246L1305 215L1308 171L1264 184L1234 117Z'))
-  ctx.drawImage(image, 0, 21)
+  // Extend just the neck under the collar, leaving the curls transparent.
+  ctx.drawImage(image, 1460, 460, 76, 104, 1460, 481, 76, 104)
   ctx.clip(new Path2D('M1216 0H1536V490L1467 522H1216Z'))
   ctx.drawImage(image, 0, 0)
   ctx.restore()
 
-  // Retain individual rim-lit curls. Key just the cool sky in the gaps
-  // between them, leaving the ear, jaw and collar completely opaque.
-  const hair = ctx.getImageData(0, 0, 166, 296)
-  const rgba = hair.data
-  for (let i = 0; i < rgba.length; i += 4) {
-    const sky = Math.min(rgba[i + 1], rgba[i + 2]) - rgba[i]
-    const opacity = Math.max(0, Math.min(1, (24 - sky) / 10))
-    rgba[i + 3] *= opacity
-  }
-  ctx.putImageData(hair, 0, 0)
   ctx.translate(-768, 0)
   ctx.clip(new Path2D(
     'M1536 492Q1447 532 1404 573Q1397 582 1394 608L1314 634Q1303 637 1280 685' +
@@ -249,8 +240,7 @@ export function createWalker(scene, signal) {
     image.hidden = false
   }, { signal })
   canvas.addEventListener('webglcontextrestored', initialize, { signal })
-  if (image.complete && image.naturalWidth) initialize()
-  else image.addEventListener('load', initialize, { once: true, signal })
+  if (image.naturalWidth) initialize()
 
   return (now, time, volume, moving) => {
     const dt = last === undefined ? 0 : Math.min(0.06, (now - last) / 1000)

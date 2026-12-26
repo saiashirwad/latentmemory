@@ -2,7 +2,7 @@
   import { onMount, type Snippet } from 'svelte'
   import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser'
   import { SpaceError } from '../../space.ts'
-  import bend from '../assets/bend.webp?url'
+  import bend from '../assets/bend.avif?url'
   import { storageFor } from '../lib/cache.ts'
   import { canWriteReplies, explainSpaceError } from '../lib/session.ts'
   import Account from './Account.svelte'
@@ -168,7 +168,9 @@
 <svelte:window onpageshow={event => { if (event.persisted) location.reload() }} />
 
 <div class="landscape" aria-hidden="true">
-  <img src={bend} fetchpriority="low" alt="" />
+  {#if screen.kind !== 'welcome'}
+    <img src={bend} alt="" />
+  {/if}
 </div>
 <header>
   <a class="brand" href="/" aria-label="Latent Memory home">

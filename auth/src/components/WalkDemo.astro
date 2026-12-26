@@ -1,12 +1,12 @@
 ---
 import Phone from './Phone.astro'
 import WalkerClips from './WalkerClips.astro'
-import elm from '../assets/elm.webp?url'
-import tree from '../assets/tree.webp?url'
-import oak from '../assets/oak.webp?url'
-import sand from '../assets/sand.webp?url'
-import walker from '../assets/walker.webp?url'
-import tap from '../assets/tap.webp?url'
+import elm from '../assets/elm.avif?url'
+import tree from '../assets/tree.avif?url'
+import oak from '../assets/oak.avif?url'
+import sand from '../assets/sand.avif?url'
+import walker from '../assets/walker.avif?url'
+import tap from '../assets/tap.avif?url'
 import recording from '../assets/recall.mp3?url'
 ---
 
@@ -14,17 +14,17 @@ import recording from '../assets/recall.mp3?url'
   <WalkerClips />
   <div class="scene">
     <div class="shot">
+      <img class="sand" hidden alt="" src={sand} fetchpriority="high" />
       <img class="world" alt="" src={elm} fetchpriority="high" />
       <img class="tree" hidden alt="" src={tree} />
       <img class="oak" hidden alt="" src={oak} />
-      <img class="sand" hidden alt="" src={sand} />
       <canvas class="terrain" aria-hidden="true" hidden width="1536" height="1024"></canvas>
-      <img class="person" alt="" src={walker} />
+      <img class="person" alt="" src={walker} fetchpriority="high" />
       <canvas class="portrait" aria-hidden="true" hidden width="768" height="1024"></canvas>
       <div class="arm">
         <div class="hand"><Phone /></div>
       </div>
-      <img id="finger" hidden alt="" src={tap} />
+      <img id="finger" hidden alt="" data-src={tap} fetchpriority="low" />
     </div>
   </div>
   <div class="shade"></div>
@@ -39,14 +39,13 @@ import recording from '../assets/recall.mp3?url'
     private controller?: AbortController
 
     connectedCallback() {
-      const scene = this.closest<HTMLElement>('#welcome')
-      if (!scene || this.controller) return
+      if (this.controller) return
       this.controller = new AbortController()
       const { signal } = this.controller
 
       // Wait for the caption and audio siblings when an island inserts its slot.
       queueMicrotask(() => {
-        if (!signal.aborted) mountPark(scene, signal)
+        if (!signal.aborted) void mountPark(this, signal)
       })
     }
 

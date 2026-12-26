@@ -1,5 +1,5 @@
 ---
-import outfit from '../../../ios/Fonts/Outfit.ttf?url'
+import outfit from '../assets/Outfit.woff2?url'
 import '../styles/site.css'
 
 interface Props {
@@ -17,7 +17,7 @@ const {title, article} = Astro.props
     <meta name="theme-color" content={article ? '#042d32' : '#09201c'} />
     <title>{title ? `${title} · Latent Memory` : 'Latent Memory'}</title>
     <link rel="icon" href="/icon.png" />
-    <link rel="preload" href={outfit} as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href={outfit} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
   </head>
   <body class:list={[{privacy: article}]}>

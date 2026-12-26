@@ -1,4 +1,4 @@
-import { pathCenter, pathMaterial } from './trail.js'
+import { pathCenter } from './trail.js'
 import { trailRenderer } from './trail-renderer.js'
 import { ease } from './performance.js'
 
@@ -58,7 +58,7 @@ function curve(z) {
   return (1 - turn) * bend + turn * 94 * z
 }
 
-export function meadow(terrain, plate, sand, elm, oak) {
+export function meadow(terrain, plate, path, elm, oak) {
   // Distance, lateral offset, height and sprite along the walk.
   const trees = [
     [1.92, 551, 1920, elm],
@@ -76,10 +76,17 @@ export function meadow(terrain, plate, sand, elm, oak) {
       return { z, x: curve(z) + offset, h, w, root, base: 889 / image.naturalHeight, image }
     })
     .reverse()
-  const ground = trailRenderer(terrain, pathMaterial(sand), [elm, oak], lawn(plate, trees))
+  const ground = trailRenderer(terrain, path, [elm, oak], lawn(plate, trees))
   if (!ground) return
-  const sections = Array.from({ length: 224 }, () => ({}))
-  const field = Array.from({ length: 144 }, () => ({}))
+  // Depth and fade are fixed to the camera. Reuse the rows as it advances.
+  const sections = Array.from({ length: 224 }, (_, i) => {
+    const z = 0.96 + 37 * (1 - i / 223) ** 2.1
+    return { z, opacity: ease(37.5, 24, z) }
+  })
+  const field = Array.from({ length: 144 }, (_, i) => {
+    const z = 1 / (1 / 72 + (i / 143) * 1.04)
+    return { z, opacity: ease(72, 23, z) }
+  })
   const center = 622
   return (distance, lift, sway) => {
     const eye = curve(distance + 0.9) + sway
@@ -87,26 +94,18 @@ export function meadow(terrain, plate, sand, elm, oak) {
     const yAt = z => horizon + (1024 - horizon - lift) / z
     // Invert the camera at both sides of each row. A point on the lawn
     // stays at (world X, world Z), even where the trail changes direction.
-    for (let i = 0; i < field.length; i++) {
-      const z = 1 / (1 / 72 + (i / (field.length - 1)) * 1.04)
-      Object.assign(field[i], {
-        z,
-        y: yAt(z),
-        v: (distance + z) / depth,
-        left: 0.5 + (eye - center * z) / breadth,
-        right: 0.5 + (eye + (1536 - center) * z) / breadth,
-        opacity: ease(72, 23, z),
-      })
+    for (const row of field) {
+      const { z } = row
+      row.y = yAt(z)
+      row.v = (distance + z) / depth
+      row.left = 0.5 + (eye - center * z) / breadth
+      row.right = 0.5 + (eye + (1536 - center) * z) / breadth
     }
-    for (let i = 0; i < sections.length; i++) {
-      const z = 0.96 + 37 * (1 - i / (sections.length - 1)) ** 2.1
-      Object.assign(sections[i], {
-        x: xAt(z) - pathCenter / z,
-        y: yAt(z),
-        z,
-        v: (distance + z) / 12,
-        opacity: ease(37.5, 24, z),
-      })
+    for (const row of sections) {
+      const { z } = row
+      row.x = xAt(z) - pathCenter / z
+      row.y = yAt(z)
+      row.v = (distance + z) / 12
     }
     ground.begin()
     ground.ribbon(sections, field)

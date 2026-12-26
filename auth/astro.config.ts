@@ -34,7 +34,6 @@ export default defineConfig({
   markdown: {syntaxHighlight: false},
   vite: {
     build: {assetsInlineLimit: 0},
-    server: {fs: {allow: ['.', '../ios/Fonts']}},
   },
   devToolbar: {enabled: false},
 })

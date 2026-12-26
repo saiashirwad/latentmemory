@@ -1,6 +1,6 @@
 @font-face {
   font-family: 'DM Mono';
-  src: url('../../../ios/Fonts/DMMono.ttf') format('truetype');
+  src: url('../assets/DMMono.woff2') format('woff2');
   font-display: swap;
 }
 

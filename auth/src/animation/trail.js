@@ -1,10 +1,11 @@
 import { ease } from './performance.js'
 
-export const pathCenter = 920
+// Keep a transparent gutter for mipmaps on either side of the 764px tile.
+export const pathCenter = 400
 
 // Tile the painted sand along the route. Vary the shadow, grain and
 // shape of the edges in world space to disguise the repeated tile.
-export function pathMaterial(image) {
+export async function pathMaterial(image, signal) {
   const sand = [238, 203, 158]
   const nearWidth = image.naturalWidth
   const period = image.naturalHeight
@@ -16,7 +17,7 @@ export function pathMaterial(image) {
   ctx.drawImage(image, 0, 0)
   const sample = ctx.getImageData(0, 0, nearWidth, period).data
   const ground = document.createElement('canvas')
-  ground.width = 1600
+  ground.width = pathCenter * 2
   ground.height = mapHeight
   const out = ground.getContext('2d')
   const pixels = out.createImageData(nearWidth, mapHeight)
@@ -24,6 +25,12 @@ export function pathMaterial(image) {
   let seed = 92
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let y = 0; y < mapHeight; y++) {
+    // Build the trail while the larger illustrations download. Yield between
+    // strips so the sign-in field stays responsive on slower machines.
+    if (y && y % 256 === 0) {
+      await new Promise(resolve => setTimeout(resolve, 0))
+      signal.throwIfAborted()
+    }
     const angle = y * 2 * Math.PI / mapHeight
     const margin = 30 + 20 * Math.sin(3 * angle) + 9 * Math.cos(16 * angle) + 4 * Math.sin(47 * angle)
     const tilt = 0.072 * Math.cos(angle * 2) + 0.04

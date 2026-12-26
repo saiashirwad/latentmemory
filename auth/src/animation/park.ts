@@ -1,33 +1,50 @@
 import { playWalk } from './player'
 import { meadow } from './meadow.js'
+import { pathMaterial } from './trail.js'
 
-export function mountPark(scene: HTMLElement, signal: AbortSignal) {
-  const terrain = scene.querySelector<HTMLCanvasElement>('.terrain')!
-  const plate = scene.querySelector<HTMLImageElement>('.world')!
-  const sand = scene.querySelector<HTMLImageElement>('.sand')!
-  const tree = scene.querySelector<HTMLImageElement>('.tree')!
-  const oak = scene.querySelector<HTMLImageElement>('.oak')!
-  let render: ReturnType<typeof meadow> | undefined
+export async function mountPark(vista: HTMLElement, signal: AbortSignal) {
+  const scene = vista.closest<HTMLElement>('#welcome')!
+  const terrain = vista.querySelector<HTMLCanvasElement>('.terrain')!
+  const plate = vista.querySelector<HTMLImageElement>('.world')!
+  const sand = vista.querySelector<HTMLImageElement>('.sand')!
+  const tree = vista.querySelector<HTMLImageElement>('.tree')!
+  const oak = vista.querySelector<HTMLImageElement>('.oak')!
+  const walker = vista.querySelector<HTMLImageElement>('.person')!
 
+  const [path, ...art] = await Promise.allSettled([
+    sand.decode().then(() => pathMaterial(sand, signal)),
+    plate.decode(), tree.decode(), oak.decode(), walker.decode(),
+  ])
+  if (signal.aborted) return
+
+  // A failed texture still leaves the painted backdrop and phone usable.
+  function initialize() {
+    if (path.status === 'fulfilled' && art.every(image => image.status === 'fulfilled')) {
+      return meadow(terrain, plate, path.value, tree, oak)
+    }
+  }
+
+  let render = initialize()
+  let lastDistance: number | undefined
   const refresh = playWalk(scene, signal, ({ distance, lift, sway }) => {
+    // Only the walker breathes at rest. The camera is tied to the recording.
+    if (distance === lastDistance) return
     if (render) {
       render(distance, lift, sway)
       terrain.hidden = false
     }
+    if (lastDistance === undefined) vista.dataset.ready = ''
+    lastDistance = distance
   })
-
-  function initialize() {
-    if (signal.aborted) return
-    render = meadow(terrain, plate, sand, tree, oak)
-    refresh()
-  }
 
   terrain.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     terrain.hidden = true
     render = undefined
+    lastDistance = undefined
   }, { signal })
-  terrain.addEventListener('webglcontextrestored', initialize, { signal })
-  // The painted backdrop and phone remain usable if a texture fails to decode.
-  Promise.all([plate, sand, tree, oak].map(image => image.decode())).then(initialize, () => {})
+  terrain.addEventListener('webglcontextrestored', () => {
+    render = initialize()
+    refresh()
+  }, { signal })
 }

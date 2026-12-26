@@ -19,11 +19,21 @@ export function playWalk(scene: HTMLElement, signal: AbortSignal, landscape: Lan
   const phone = createPhone(scene.querySelector<HTMLElement>('.phone')!)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let started = false
+  let idle = false
   let frame: number
   let phase: Phase | undefined
 
   function paint(now: number) {
     const moving = !reduced.matches
+    if (!scene.hidden && !document.hidden && (!track.paused || (moving && !started))) {
+      frame = requestAnimationFrame(paint)
+    }
+    // Keep the idle breathing and wrist motion without reapplying the phone UI.
+    if (!started && idle) {
+      landscape(walk(now, 0, 0, moving))
+      return
+    }
+    idle = !started
     const elapsed = started ? track.currentTime : 0
     const index = Math.min(answers.length - 1, Math.floor(elapsed / round))
     const t = elapsed - index * round
@@ -49,9 +59,6 @@ export function playWalk(scene: HTMLElement, signal: AbortSignal, landscape: Lan
       phase, hasAnswers: index > 0 || advancing, seconds: t, amplitude: volume(0),
       pressing,
     })
-    if (!scene.hidden && !document.hidden && (!track.paused || (moving && !started))) {
-      frame = requestAnimationFrame(paint)
-    }
   }
 
   function schedule() {
@@ -67,7 +74,12 @@ export function playWalk(scene: HTMLElement, signal: AbortSignal, landscape: Lan
     else schedule()
   }
 
-  track.addEventListener('play', () => { started = true; playback('Pause') }, { signal })
+  track.addEventListener('play', () => {
+    // The second hand first enters the frame at the end of the answer.
+    if (!finger.src) finger.src = finger.dataset.src!
+    started = true
+    playback('Pause')
+  }, { signal })
   track.addEventListener('pause', () => playback('Resume'), { signal })
   track.addEventListener('seeked', () => {
     if (track.paused && !track.ended) {
