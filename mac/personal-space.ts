@@ -44,13 +44,16 @@ export function personalSpace(account: Account, library: Library) {
 
   const call = spaceRequest(account)
 
-  function operation<T>(work: () => Promise<T>, create = false) {
+  function request<T>(work: () => Promise<T>) {
     return Effect.tryPromise({
-      try: async () => { await verifySpace(call, space, library, create); return work() },
+      try: work,
       catch: error => error instanceof SpaceError ? error :
         new SpaceError('Unexpected', 'Could not confirm the personal Space response. Check connectivity and sign-in.'),
     })
   }
+
+  const open = (create = false) => request(() => verifySpace(call, space, library, create))
+  const operation = <T>(work: () => Promise<T>) => Effect.andThen(open(), request(work))
 
   function list(limit = 100) {
     return operation(async () => {
@@ -88,7 +91,7 @@ export function personalSpace(account: Account, library: Library) {
   }
 
   return {
-    open: (create = false) => operation(async () => ({space}), create),
+    open,
     list,
     get: (rkey: string) => operation(async () => {
       const uri = ref.recordUri(repo, collection, rkey).toString()

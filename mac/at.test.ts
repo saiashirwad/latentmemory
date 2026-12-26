@@ -184,6 +184,40 @@ test('only the personal policy can open, and policy changes abort publication', 
   assert.deepEqual(calls, ['getSpace', 'listRecords', 'getSpace', 'getSpace'])
 })
 
+test('a collision rereads the winner once, and unrelated failures never retry', async () => {
+  for (const [scenario, expected, reads, creates] of [
+    ['persistent', /Conflicting/, 2, 2],
+    ['different', /different context/, 2, 1],
+    ['read-error', /Conflicting/, 1, 0],
+    ['write-error', /503/, 1, 1],
+  ] as const) {
+    let lists = 0
+    let writes = 0
+    const records: object[] = []
+    const conflict = () => Response.json({error: 'RecordAlreadyExists'}, {status: 400})
+    const {dispatch} = space({
+      did, async fetchHandler(path, init) {
+        if (path.includes('getSpace')) return Response.json({space: uri, policy: {$type: policy}})
+        if (path.includes('listRecords')) {
+          lists++
+          return scenario === 'read-error' ? conflict() : Response.json({records})
+        }
+        assert.ok(path.endsWith('createRecord'))
+        writes++
+        if (scenario === 'write-error') return Response.json({error: 'Unavailable'}, {status: 503})
+        if (scenario === 'different') {
+          const {rkey, record} = JSON.parse(String(init?.body))
+          records.push({collection, rkey, value: {...record, context: 'Saved by someone else'}})
+        }
+        return conflict()
+      },
+    })
+    await assert.rejects(Effect.runPromise(dispatch('Add', {prompt: 'Same question?'})), expected)
+    assert.equal(lists, reads, scenario)
+    assert.equal(writes, creates, scenario)
+  }
+})
+
 test('unordered pages preserve a mixed walk, thread receipts, assessments and retry identity', async () => {
   const records = new Map<string, object>()
   function save(kind: string, id: string, attrs: object) {
