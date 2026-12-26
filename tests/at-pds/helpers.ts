@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import { createInterface } from 'node:readline'
+import { startPds } from './fixture.ts'
 import type { TestContext } from 'node:test'
 import {
   buildAtprotoLoopbackClientMetadata, NodeOAuthClient, requestLocalLock,
@@ -11,22 +7,9 @@ import {
 } from '@atproto/oauth-client-node'
 
 export async function fixture(t: TestContext, oauth: boolean) {
-  const server = spawn(process.execPath, [join(import.meta.dirname, 'serve.ts')], {
-    env: { ...process.env, LM_TEST_PDS_PORT: '0', LM_TEST_PDS_OAUTH: oauth ? '1' : '0' },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  const exited = once(server, 'exit')
-  t.after(async () => {
-    server.kill('SIGTERM')
-    const [code] = await exited
-    assert.equal(code, 0)
-    if (path) await assert.rejects(stat(path), { code: 'ENOENT' })
-  })
-  const lines = createInterface({ input: server.stdout })
-  const { value: path } = await lines[Symbol.asyncIterator]().next()
-  assert.ok(path, 'PDS did not return the path to test credentials')
-  assert.equal((await stat(path)).mode & 0o777, 0o600)
-  return JSON.parse(await readFile(path, 'utf8'))
+  const pds = await startPds(oauth)
+  t.after(() => pds[Symbol.asyncDispose]())
+  return pds.credentials
 }
 
 export function memory<T>() {

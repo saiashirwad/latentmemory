@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import {execFileSync, spawn, spawnSync} from 'node:child_process'
+import {execFileSync, spawnSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
-import {once} from 'node:events'
 import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {createInterface} from 'node:readline'
 import test from 'node:test'
 import {Effect} from 'effect'
+import {startPds} from '../tests/at-pds/fixture.ts'
 import {commands} from './agent.ts'
 import {oauth} from './at-auth.ts'
 import {space, spaceAgent} from './at-space.ts'
@@ -17,20 +16,10 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
   skip: !existsSync(join(fixture, 'node_modules')) && 'Run npm ci in tests/at-pds for the OAuth integration test.',
   timeout: 30_000,
 }, async t => {
-  const server = spawn(process.execPath, [join(fixture, 'serve.ts')], {
-    env: {...process.env, LM_TEST_PDS_OAUTH: '1', LM_TEST_PDS_PORT: '0'},
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  const exited = once(server, 'exit')
+  await using pds = await startPds()
+  const {identifier, did, plcDirectoryUrl, consentURL, service} = pds.credentials
   const home = mkdtempSync(join(tmpdir(), 'lm-oauth-'))
-  t.after(async () => {
-    if (server.exitCode === null) server.kill('SIGTERM')
-    await exited
-    rmSync(home, {recursive: true, force: true})
-  })
-  const {value: path} = await createInterface({input: server.stdout})[Symbol.asyncIterator]().next()
-  assert.ok(path)
-  const {identifier, did, plcDirectoryUrl, consentURL, service} = JSON.parse(readFileSync(path, 'utf8'))
+  t.after(() => rmSync(home, {recursive: true, force: true}))
   const other = await fetch(service + '/xrpc/com.atproto.server.createAccount', {
     method: 'POST', headers: {'content-type': 'application/json'},
     body: JSON.stringify({handle: 'walkersecond.test', email: 'other@example.org', password: randomUUID()}),
@@ -97,7 +86,7 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
     // query the PDS directly.
     const cli = (args: string[], input = '') => execFileSync(process.execPath,
       [join(import.meta.dirname, 'lm.ts'), ...args],
-      {env: {...process.env, LM_AT_FIXTURE: path}, input, encoding: 'utf8'})
+      {env: {...process.env, LM_AT_FIXTURE: pds.file}, input, encoding: 'utf8'})
     const messages = [
       {id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '1'}}},
       {method: 'notifications/initialized'},

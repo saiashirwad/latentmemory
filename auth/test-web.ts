@@ -1,27 +1,19 @@
 import assert from 'node:assert/strict'
-import {spawn, execFileSync} from 'node:child_process'
-import {once} from 'node:events'
+import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
-import {createInterface} from 'node:readline'
 import {build} from 'esbuild'
 import {chromium} from 'playwright-core'
+import {startPds} from '../tests/at-pds/fixture.ts'
 import {webClient} from './clients.ts'
 
 // Exercise the actual browser SDK, DPoP, consent, signed requests and IDB.
 // Only this test bundle can use insecure loopback hosts or synthetic identities.
 const origin = 'http://127.0.0.1:45543'
+await using pds = await startPds()
 const browser = await chromium.launch({channel: 'chrome'})
-const fixture = spawn(process.execPath, ['../tests/at-pds/serve.ts'], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-  env: {...process.env, LM_TEST_PDS_PORT: '0', LM_TEST_PDS_OAUTH: '1'},
-})
-const closed = once(fixture, 'exit')
 try {
-  const {value: file} = await createInterface({input: fixture.stdout})[Symbol.asyncIterator]().next()
-  assert.ok(file, 'Test PDS did not start')
-  const {did, identifier, service, plcDirectoryUrl, consentURL} = JSON.parse(readFileSync(file, 'utf8'))
-  assert.equal(new URL(service).hostname, '127.0.0.1')
+  const {did, identifier, service, plcDirectoryUrl, consentURL} = pds.credentials
   const auth = 'http://localhost:' + new URL(service).port
   const script = await build({
     stdin: {resolveDir: process.cwd(), contents: `
@@ -97,7 +89,7 @@ try {
     await page.keyboard.press('Escape')
     const prompt = 'Is <strong> markup shown literally?'
     execFileSync('../lm', ['add', '--prompt', prompt, '--notebook', 'Web test', '--context', 'private test criteria'], {
-      env: {...process.env, LM_AT_FIXTURE: file},
+      env: {...process.env, LM_AT_FIXTURE: pds.file},
     })
     await page.reload()
     assert.equal(await heading(), 'Space connected')
@@ -128,6 +120,4 @@ try {
   }
 } finally {
   await browser.close()
-  fixture.kill()
-  await closed
 }

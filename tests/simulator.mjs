@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync} from 'node:fs'
+import {chmodSync, copyFileSync, mkdtempSync, readdirSync, rmSync, unlinkSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {tmpdir} from 'node:os'
-import {createInterface} from 'node:readline'
+import {startPds} from './at-pds/fixture.ts'
 import {buildSpeechHost, speechServer} from '../mac/simulator.ts'
 
 const simulator = process.argv[2]
@@ -35,18 +35,11 @@ const answer = Array.from({length: 30}, (_, i) =>
 buildSpeechHost()
 const home = mkdtempSync(tmpdir() + '/lm-sim-')
 const speech = speechServer(token)
-const pds = spawn(process.execPath, ['tests/at-pds/serve.ts'], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-  env: {...process.env, LM_TEST_PDS_PORT: '0', LM_TEST_PDS_OAUTH: '1'},
-})
 try {
-  const lines = createInterface({input: pds.stdout})
-  const {value: credentials} = await lines[Symbol.asyncIterator]().next()
-  assert.ok(credentials, 'Install the reference PDS first with npm ci --prefix tests/at-pds')
-  const fixture = JSON.parse(readFileSync(credentials, 'utf8'))
-  assert.match(fixture.service, /^http:\/\/127\.0\.0\.1:\d+$/)
+  await using pds = await startPds()
+  const fixture = pds.credentials
   const command = (...args) => JSON.parse(execFileSync('./lm', args, {
-    env: {...process.env, LM_AT_HOME: home, LM_AT_FIXTURE: credentials}, encoding: 'utf8',
+    env: {...process.env, LM_AT_HOME: home, LM_AT_FIXTURE: pds.file}, encoding: 'utf8',
   }))
   command('setup')
   const hint = 'Read **both** requests.'
@@ -96,7 +89,6 @@ try {
   console.log('PASS  CLI → personal Space → iOS → one atomic walk → CLI review and receipts. Public collection empty.')
 } finally {
   try { unlinkSync(plan) } catch {}
-  pds.kill()
   speech.close()
   rmSync(home, {recursive: true, force: true})
 }

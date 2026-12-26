@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
 import {Effect} from 'effect'
+import {startPds} from '../tests/at-pds/fixture.ts'
 import {personalOAuth} from './personal-oauth.ts'
 import {personalSpace, spaceScope} from './personal-space.ts'
 
@@ -16,8 +17,8 @@ test('a second app provisions, edits, pages, deletes and reopens its own Space',
   skip: !existsSync(new URL('node_modules/', pds)) && 'Install tests/at-pds to run the reference app.',
   timeout: 30_000,
 }, async t => {
-  const {fixture} = await import(new URL('helpers.ts', pds).href)
-  const {did, plcDirectoryUrl, consentURL, identifier} = await fixture(t, true)
+  await using server = await startPds()
+  const {did, plcDirectoryUrl, consentURL, identifier} = server.credentials
   const home = mkdtempSync(join(tmpdir(), 'personal-notes-'))
   t.after(() => rmSync(home, {force: true, recursive: true}))
   const scope = spaceScope(notes, ['read_self', 'create', 'update', 'delete'], true)
