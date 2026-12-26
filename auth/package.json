@@ -1,0 +1,18 @@
+{
+  "name": "latentmemory-auth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit --strict --target esnext --module nodenext --types node --skipLibCheck --allowImportingTsExtensions alchemy.run.ts build.ts",
+    "plan": "alchemy plan --stage prod",
+    "deploy": "alchemy deploy --stage prod"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.2",
+    "@types/node": "26.6.12",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.2",
+    "typescript": "7.0.2"
+  }
+}
