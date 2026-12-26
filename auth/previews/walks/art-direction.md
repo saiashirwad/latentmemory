@@ -1,6 +1,6 @@
 # Walk studies
 
-The illustrations use the built-in ImageGen tool. The local preview adds the path, the walker, foreground plants and the sky animation. Run `npm run build:web && node previews/walks/build.mjs` from the auth directory to produce local-only HTML files alongside the unmodified landing page.
+The illustrations use the built-in ImageGen tool. The local preview adds the path, the walker, foreground plants and the sky animation. Run `npm run dev` in `auth/` to view the studies under their scene names, such as `/elm` and `/pond`. Run `npm run build:previews` to export them to `site-preview/` separately from the release build.
 
 ## heather.webp
 
@@ -50,7 +50,7 @@ Create a very wide 3:2 transparent botanical cutout asset sheet, hand-painted in
 
 ## bend.webp
 
-The built-in ImageGen tool used a screenshot of Elm Walk for reference. The scene appears during sign-in and Space setup. Run `node previews/copy/build.mjs` after the web build to preview the sign-in screen at `/signing-in.html` without redirecting.
+The built-in ImageGen tool used a screenshot of Elm Walk for reference. The scene appears during sign-in and Space setup. Visit `/signing-in` on the local dev server to view this screen without starting sign-in.
 
 Use case: illustration-story. Create a new finished, full-bleed, wide 16:9 LANDSCAPE illustration. The supplied screenshot is the previous shot of this story and a reference only for art style, park and character. Paint the reverse long shot from 12 meters behind him a minute later around the next bend. Output only the painting. Absolutely NO text or letters, graphics, logo, UI, device close-ups or overlays.
 The scene: a quiet leafy neighborhood city park in a golden late afternoon, the same summer green elms, only a few glimpses of brownstone brick townhouses through sunlit trees far away. The same single young adult man, tousled wavy black hair, tan skin, burnt orange hooded windbreaker with the hood down, dark navy trousers and off-white sneakers, seen from behind, relaxed midstride walking away, arms natural, looking ahead. His entire figure is now small in the landscape, about 22% of the picture height, placed precisely at the RIGHT third (x=70%, feet at y=71%). He is walking on a light warm gravel footpath curving from the bottom center through the RIGHT half of the painting, winding around a bend lit by the sun. His long bluish leafy shadow falls toward us. A simple park bench and thin iron lamppost along the path. A big old elm tree in the left foreground, with a sweeping bough arching across overhead. Leftmost 40% of the canvas is in deep cool forest-green shade, naturally dark and quiet with subtle leaf detail. Beautiful pools of dappled sunlight and a luminous hazy opening among the trees to his right, warm highlights on shoulders, long shadows across grass. Calm and grounded. No fantasy or magical elements.

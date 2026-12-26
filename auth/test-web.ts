@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {readFileSync} from 'node:fs'
+import {mkdtempDisposableSync, readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
-import {build} from 'esbuild'
+import {tmpdir} from 'node:os'
+import {build} from 'astro'
 import {chromium} from 'playwright-core'
 import {startPds} from '../tests/at-pds/fixture.ts'
 import {webClient} from './clients.ts'
@@ -11,33 +12,26 @@ import {webClient} from './clients.ts'
 // Only this test bundle can use insecure loopback hosts or synthetic identities.
 const origin = 'http://127.0.0.1:45543'
 await using pds = await startPds()
+using site = mkdtempDisposableSync(resolve(tmpdir(), 'lm-test-'))
+assert.deepEqual(JSON.parse(readFileSync('site/client-metadata.json', 'utf8')), webClient)
 const browser = await chromium.launch({channel: 'chrome'})
 try {
   const {did, service, plcDirectoryUrl, consentURL} = pds.credentials
   const auth = 'http://localhost:' + new URL(service).port
-  const script = await build({
-    stdin: {resolveDir: process.cwd(), contents: `
-      import {start} from './web/app.ts'
-      import {atprotoLoopbackClientMetadata} from '@atproto/oauth-client-browser'
-      const fullScope = ${JSON.stringify(webClient.scope)}
-      const scope = sessionStorage.getItem('test:readOnly') ? fullScope.replace('&action=create', '') : fullScope
-      start({
-        clientMetadata: atprotoLoopbackClientMetadata('http://localhost?' + new URLSearchParams({scope, redirect_uri: location.origin + '/'})),
-        allowHttp: true, plcDirectoryUrl: ${JSON.stringify(plcDirectoryUrl)},
-        handleResolver: {resolve: async name => {
-          if (name !== 'walker.test') throw new Error('Unknown handle')
-          return ${JSON.stringify(did)}
-        }},
-      }, scope)
-    `},
-    bundle: true, platform: 'browser', format: 'esm', write: false,
+  await build({
+    outDir: site.path,
+    logLevel: 'error',
+    vite: {
+      resolve: {alias: {'@oauth': resolve('tests/oauth.ts')}},
+      define: {__TEST_ACCOUNT__: JSON.stringify({did, plcDirectoryUrl})},
+    },
   })
   const context = await browser.newContext({viewport: {width: 390, height: 844}})
   let page = await context.newPage()
   context.setDefaultTimeout(10_000)
   const errors: string[] = []
   context.on('weberror', event => errors.push(event.error().name))
-  const headers = Object.fromEntries(readFileSync('site/_headers','utf8').split('\n/')[0].split('\n').slice(1)
+  const headers = Object.fromEntries(readFileSync(resolve(site.path, '_headers'),'utf8').split('\n/')[0].split('\n').slice(1)
     .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
   const provider = Promise.withResolvers<void>()
   let logins = 0
@@ -53,8 +47,7 @@ try {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
-      if (url.pathname.endsWith('-app.js')) return route.fulfill({contentType:'text/javascript', body: script.outputFiles[0].text, headers})
-      return route.fulfill({path: resolve('site', url.pathname.slice(1) || 'index.html'), headers})
+      return route.fulfill({path: resolve(site.path, url.pathname.slice(1) || 'index.html'), headers})
     }
     if (url.origin === auth && url.pathname === '/oauth/authorize') {
       await provider.promise

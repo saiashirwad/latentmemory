@@ -25,9 +25,11 @@ try {
       if (!mobile) {
         const assets = await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => new URL(entry.name)).filter(url => url.pathname.startsWith('/assets/')).map(url => url.href))
-        for (const name of ['app.js', 'site.css', 'outfit.ttf', 'elm.webp', 'bend.webp', 'grove.webp', 'lakeshore.webp', 'walker.webp', 'demo.js', 'demo.css']) {
-          const path = assets.find(a => a.endsWith('-' + name))
-          assert.ok(path, 'Missing ' + name)
+        for (const name of ['Outfit', 'elm', 'bend', 'grove', 'lakeshore', 'walker', 'tap']) {
+          assert.ok(assets.some(asset => asset.includes('/' + name + '.')), 'Missing ' + name)
+        }
+        for (const path of new Set(assets)) {
+          assert.match(new URL(path).pathname, /\.[\w-]{8,}\.\w+$/)
           const result = await page.request.head(path)
           assert.equal(result.status(), 200)
           assert.match(result.headers()['cache-control'] ?? '', /immutable/)

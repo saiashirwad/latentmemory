@@ -1,0 +1,53 @@
+---
+import { questions, subject } from '../animation/narration'
+---
+<div class="phone" data-phase="ready">
+  <div class="screen">
+    <div class="island"></div>
+    <div class="topic">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 11.5v3 M7.5 7v12 M12 1.5v17 M16.5 9v10 M21 9v4"/>
+      </svg>
+      <span class="subject">{subject}</span>
+      <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m1.5 3.75 4.5 4.5 4.5-4.5"/></svg>
+      <svg class="shuffle" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 6h4c5 0 7 12 12 12h4m-4-4 4 4-4 4M2 18h4q3 0 5-4M13 10q2-4 5-4h4m-4-4 4 4-4 4"/>
+      </svg>
+      <span class="review-link">Review walk</span>
+    </div>
+    <div class="question">
+      <h2>{questions[0]}</h2>
+      <div class="hint">
+        <svg viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9Z M10 20h4 M11 23h2"/></svg>
+        Hint
+        <svg class="chevron" viewBox="0 0 12 12"><path d="m1.5 3.75 4.5 4.5 4.5-4.5"/></svg>
+      </div>
+      <div class="draft"></div>
+      <div class="reference">
+        <svg viewBox="0 0 24 24"><path d="M6 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13v18H6ZM4 19q0-2 2-2h13M8 3v14"/></svg>
+        Reference answer
+        <svg class="chevron" viewBox="0 0 12 12"><path d="m1.5 3.75 4.5 4.5 4.5-4.5"/></svg>
+      </div>
+    </div>
+    <div class="answer">
+      <div class="listen">
+        <svg viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M3 1v14l11-7Z"/></svg>
+        Play recording<span>Saving keeps text only.</span>
+      </div>
+      <div class="dock">
+        <svg class="keyboard" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.2M9 9h.2M13 9h.2M17 9h.2M5 12h.2M9 12h.2M13 12h.2M17 12h.2M8 15h8"/></svg>
+        <svg class="discard" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></svg>
+        <svg class="add" viewBox="0 0 24 24"><rect x="6" y="2" width="6" height="13" rx="3"/><path d="M2 11a7 7 0 0 0 14 0M9 18v4M17 5h6M20 2v6"/></svg>
+        <button id="play" class="mic" type="button" aria-label="Play walk">
+          <svg class="start" viewBox="0 0 24 24"><path d="M6 3.5v17l14-8.5Z" fill="currentColor"/></svg>
+          <svg class="record" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+          <svg class="save" viewBox="0 0 24 24"><path d="m4 12 6 6L21 5"/></svg>
+          <span class="stop"></span>
+          <span class="busy">Transcribing…</span>
+        </button>
+        <svg class="skip" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg>
+        <time></time>
+      </div>
+    </div>
+  </div>
+</div>

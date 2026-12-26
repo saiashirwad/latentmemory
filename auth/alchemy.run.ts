@@ -24,7 +24,7 @@ export default Alchemy.Stack(
     })
     yield* Cloudflare.Website.StaticSite('Web', {
       name: 'latentmemory-web',
-      command: 'node build-web.ts',
+      command: 'npm run build:web',
       outdir: 'site',
       assets: {notFoundHandling: '404-page'},
       routes: [{pattern: 'latentmemory.app/*', zoneName: 'latentmemory.app'}],

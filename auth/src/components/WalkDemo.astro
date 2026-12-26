@@ -1,0 +1,80 @@
+---
+import Phone from './Phone.astro'
+import WalkerClips from './WalkerClips.astro'
+import elm from '../assets/elm.webp?url'
+import grove from '../assets/grove.webp?url'
+import lakeshore from '../assets/lakeshore.webp?url'
+import walker from '../assets/walker.webp?url'
+import tap from '../assets/tap.webp?url'
+import recording from '../assets/recall.mp3?url'
+
+interface Props {
+  scene?: 'elm' | 'common' | 'pond' | 'heather' | 'blossom' | 'ochre' | 'lake'
+  artwork?: string
+  specimens?: string
+}
+
+// Local studies supply their own scenery. Every walk shares the hand,
+// portrait, phone, and a single audio clock.
+const { scene = 'elm', artwork = elm, specimens = grove } = Astro.props
+const lake = scene === 'lake'
+---
+
+<walk-demo class="vista" data-scene={scene} role="group" aria-label="A walk through the landscape, with a question on the phone">
+  <WalkerClips />
+  <div class="scene">
+    <div class="shot">
+      <img class="world" alt="" src={lake ? lakeshore : artwork} fetchpriority="high" />
+      {!lake && (
+        <>
+          <img class="trees" hidden alt="" src={specimens} />
+          <img class="paint" hidden alt="" src={lakeshore} />
+        </>
+      )}
+      <canvas class="ambient" aria-hidden="true" hidden width="1536" height="1024"></canvas>
+      <canvas class="terrain" aria-hidden="true" hidden width="1536" height="1024"></canvas>
+      <img class="person" alt="" src={walker} />
+      <canvas class="portrait" aria-hidden="true" hidden width="768" height="1024"></canvas>
+      <div class="arm">
+        <div class="hand"><Phone /></div>
+      </div>
+      <img id="finger" hidden alt="" src={tap} />
+    </div>
+  </div>
+  <div class="shade"></div>
+</walk-demo>
+<div id="demo-caption" role="status"></div>
+<audio preload="none" src={recording}></audio>
+
+<script>
+  import { mountPark } from '../animation/park'
+
+  class WalkDemo extends HTMLElement {
+    private controller?: AbortController
+
+    connectedCallback() {
+      const scene = this.closest<HTMLElement>('#welcome')
+      if (!scene || this.controller) return
+      this.controller = new AbortController()
+      const { signal } = this.controller
+      const name = this.dataset.scene!
+
+      // Wait for the caption and audio siblings when an island inserts its slot.
+      queueMicrotask(async () => {
+        if (import.meta.env.LOCAL_STUDIES && name === 'lake') {
+          const { mountLake } = await import('../animation/lake.js')
+          if (!signal.aborted) mountLake(scene, signal)
+        } else if (!signal.aborted) {
+          mountPark(scene, name, signal)
+        }
+      })
+    }
+
+    disconnectedCallback() {
+      this.controller?.abort()
+      this.controller = undefined
+    }
+  }
+
+  if (!customElements.get('walk-demo')) customElements.define('walk-demo', WalkDemo)
+</script>

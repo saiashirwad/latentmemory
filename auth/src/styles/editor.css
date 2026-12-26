@@ -1,0 +1,287 @@
+.studying main {
+  width: min(76vw, 720px);
+  margin: auto;
+  padding: 18px 0 22px;
+}
+@media (min-width: 761px) {
+  .studying {
+    background: #002f34;
+  }
+  .studying .landscape {
+    display: none;
+  }
+}
+#walk svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.topic-row {
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+#browse {
+  min-width: 0;
+  min-height: 44px;
+  gap: 10px;
+  color: var(--mint);
+  font-size: 18px;
+  font-weight: 500;
+}
+#browse:disabled {
+  cursor: default;
+}
+#browse:disabled svg:last-child {
+  display: none;
+}
+#browse svg {
+  flex: none;
+}
+#browse svg:last-child {
+  width: 17px;
+}
+#topic {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#prompt {
+  font-size: clamp(36px, 3.65vw, 64px);
+  font-weight: 450;
+  letter-spacing: -0.038em;
+  line-height: 1.11;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  outline: none;
+  white-space: pre-wrap;
+}
+#prompt.long {
+  font-size: clamp(25px, 2.27vw, 36px);
+  line-height: 1.26;
+  letter-spacing: -0.021em;
+}
+#background {
+  max-width: 62ch;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+#background blockquote {
+  padding-left: 16px;
+  border-left: 2px solid var(--mint);
+  margin: 16px 0;
+  color: var(--paper);
+}
+#background p {
+  margin-top: 10px;
+  white-space: pre-wrap;
+}
+#background summary {
+  margin-top: 18px;
+  margin-bottom: 0;
+  font-size: 16px;
+}
+#editor {
+  margin-top: 32px;
+}
+#reply {
+  display: block;
+  color: var(--paper);
+  font:
+    400 20px/1.48 Outfit,
+    system-ui,
+    sans-serif;
+  width: 100%;
+  border-radius: 22px;
+  padding: 20px 22px;
+  background: #103e42e8;
+  border: 1px solid #d8fff525;
+  min-height: 148px;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.18s;
+}
+#reply::placeholder {
+  color: #afc9c6;
+}
+#reply:focus {
+  border-color: #78eabc;
+}
+.controls {
+  gap: 10px;
+  margin-top: 18px;
+}
+#finish {
+  margin-left: auto;
+  width: auto;
+  min-height: 50px;
+  padding: 0 26px;
+  font-size: 17px;
+}
+#finish:disabled {
+  background: #264d4d;
+  color: #b0cbc3;
+  cursor: default;
+  transform: none;
+}
+.round {
+  flex: none;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  background: #d9fff511;
+  color: var(--paper);
+  border-radius: 50%;
+}
+.round:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#refresh {
+  background: transparent;
+  color: var(--dim);
+  width: 40px;
+  height: 40px;
+}
+#refresh:disabled {
+  cursor: progress;
+}
+#progress {
+  color: var(--dim);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  margin-left: 5px;
+}
+#status {
+  color: var(--dim);
+  font-size: 15px;
+  min-height: 1.45em;
+  margin-top: 14px;
+}
+#questions button {
+  display: block;
+  width: 100%;
+  padding: 12px 0;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#questions button + button {
+  border-top: 1px solid #aefcec27;
+}
+#questions [aria-current='true'] {
+  color: var(--mint);
+}
+#questions [data-draft]::after {
+  content: ' · Draft';
+  color: var(--mint);
+  font-size: 0.85em;
+}
+@media (hover: hover) {
+  .round:enabled:hover,
+  #refresh:enabled:hover {
+    background: #d9fff523;
+  }
+  #questions button:hover,
+  #logout:hover {
+    color: var(--mint);
+  }
+}
+@media (max-width: 760px) {
+  .studying .landscape img {
+    height: 72%;
+    object-position: left top;
+  }
+  .studying .landscape::before {
+    background: linear-gradient(0deg, var(--deep) 30%, #03292ed6 70%, #03292e91);
+  }
+  .studying main {
+    width: 100%;
+    margin: auto;
+    padding: 32px var(--edge) 12px;
+    text-align: left;
+  }
+  .studying .intro {
+    margin-left: 0;
+  }
+  body:has(#logout:not([hidden])) footer {
+    padding-inline: var(--edge);
+    justify-content: space-between;
+  }
+  .studying #error:not(:empty) {
+    margin-left: 0;
+  }
+  .studying header,
+  .studying footer {
+    padding-block: 12px;
+  }
+  #logout {
+    font-size: 14px;
+  }
+  #browse {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .topic-row {
+    margin-bottom: 12px;
+  }
+  #prompt {
+    font-size: clamp(32px, 8.9vw, 48px);
+  }
+  #prompt.long {
+    font-size: clamp(22px, 5.9vw, 32px);
+  }
+  #editor {
+    margin-top: 24px;
+  }
+  #reply {
+    font-size: 18px;
+    padding: 15px 16px;
+    border-radius: 18px;
+  }
+  .round {
+    width: 44px;
+    height: 44px;
+  }
+  #finish {
+    padding-inline: 19px;
+    font-size: 16px;
+    min-height: 46px;
+  }
+  .controls {
+    gap: 7px;
+  }
+}
+@media (max-width: 380px) {
+  #progress {
+    display: none;
+  }
+  body:has(#logout:not([hidden])) .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  body:has(#logout:not([hidden])) nav {
+    gap: 8px;
+  }
+  body:has(#logout:not([hidden])) .help span {
+    display: none;
+  }
+  body:has(#logout:not([hidden])) .help {
+    justify-content: center;
+    width: 42px;
+  }
+  body:has(#logout:not([hidden])) .help svg {
+    display: block;
+  }
+  .studying main {
+    padding-top: 10px;
+    padding-bottom: 0;
+  }
+  .studying #editor {
+    margin-top: 16px;
+  }
+}

@@ -1,0 +1,16 @@
+---
+import Phone from './Phone.astro'
+import recording from '../assets/recall.mp3?url'
+---
+
+<main>
+  <Phone />
+  <audio controls preload="metadata" src={recording}></audio>
+  <div id="demo-caption" hidden></div>
+</main>
+
+<script>
+  import { playDemo } from '../animation/player'
+
+  playDemo(document.querySelector('main')!)
+</script>

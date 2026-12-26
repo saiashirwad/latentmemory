@@ -1,0 +1,25 @@
+---
+import type {ComponentProps} from 'astro/types'
+import Layout from '../layouts/Layout.astro'
+import WalkDemo from './WalkDemo.astro'
+import Session from './Session.svelte'
+import '../styles/landing.css'
+
+interface Props extends ComponentProps<typeof WalkDemo> {
+  variant?: 'think' | 'study' | 'recall'
+  preview?: 'signing-in'
+  title?: string
+}
+
+const {variant, preview, title, ...demo} = Astro.props
+const {scene = 'elm'} = demo
+---
+<Layout walk={scene === 'lake' ? undefined : scene} {title} {variant}>
+  <Fragment slot="head">
+    <meta name="description" content="Your agent leaves questions for your walk. Think out loud and bring your answers back to your personal AT Protocol Space." />
+    <link rel="canonical" href="https://latentmemory.app/" />
+  </Fragment>
+  <Session client:load {variant} {preview}>
+    <WalkDemo {...demo} />
+  </Session>
+</Layout>

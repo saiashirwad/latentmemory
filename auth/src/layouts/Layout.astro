@@ -1,0 +1,28 @@
+---
+import outfit from '../../../ios/Fonts/Outfit.ttf?url'
+import '../styles/site.css'
+
+interface Props {
+  title?: string
+  walk?: string
+  variant?: string
+  article?: boolean
+}
+
+const {title, walk, article, variant} = Astro.props
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content={article ? '#042d32' : '#09201c'} />
+    <title>{title ? `${title} · Latent Memory` : 'Latent Memory'}</title>
+    <link rel="icon" href="/icon.png" />
+    <link rel="preload" href={outfit} as="font" type="font/ttf" crossorigin />
+    <slot name="head" />
+  </head>
+  <body class:list={[{privacy: article}]} data-walk={walk} data-copy={variant}>
+    <slot />
+  </body>
+</html>
