@@ -50,7 +50,7 @@ The simulator suite uses Apple speech on the same Mac because simulator speech f
 
 ## Public sign-in details
 
-Bluesky reads the [iPhone](https://auth.latentmemory.app/ios.json) and [Mac](https://auth.latentmemory.app/mac.json) registrations. Each callback goes to a temporary listener on the device that started sign-in. The Cloudflare deployment serves two public files. It receives no sign-in codes, tokens, questions or answers. Disposable tests use the [localhost development exception](https://atproto.com/specs/oauth). Existing development sessions keep their original client ID until sign-out.
+Bluesky reads the [iPhone](https://auth.latentmemory.app/ios.json) and [Mac](https://auth.latentmemory.app/mac.json) registrations. Each callback goes to a temporary listener on the device that started sign-in. The Cloudflare deployment serves two public files. It receives no sign-in codes, tokens, questions or answers. Disposable tests use the [localhost development exception](https://atproto.com/specs/oauth).
 
 Run `node mac/verify-auth.ts` to compare the published files with the checkout and check that Bluesky accepts both authorization requests. It stops before consent. Only maintainers updating the registrations need to deploy anything. From the `auth` directory, run `npm ci`, `npm run check`, `npm run plan` and `npm run deploy` with the Cloudflare profile for latentmemory.app. The Alchemy stack manages only the auth subdomain.
 

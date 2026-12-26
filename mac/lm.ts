@@ -107,10 +107,12 @@ async function main() {
     // Start before login, then pin the account so an open agent cannot follow
     // a user switch. Re-read the session on every call, including after logout.
     let did = auth.active()
-    return Effect.runPromise(serveAgent(spaceAgent(() => {
+    // Await the whole stdio lifetime before disposing the OAuth client.
+    await Effect.runPromise(serveAgent(spaceAgent(() => {
       did ??= auth.active()
       return auth.restore(did)
     })))
+    return
   }
   const session = command === 'login' ? await auth.login(args[0].replace(/^@/, '')) : await auth.restore()
   await run(session)

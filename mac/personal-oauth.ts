@@ -27,7 +27,7 @@ export type Resolver = Pick<NodeOAuthClientOptions, 'allowHttp' | 'plcDirectoryU
 // A separate credential directory and loopback port per app. Omit the
 // registration only for a development client (including disposable tests).
 type Registration = {client_id: `https://${string}`, client_name: string, scope: string, redirect_uris: readonly string[]}
-type SavedSession = NodeSavedSession & {clientId?: string}
+type SavedSession = NodeSavedSession & {clientId: string}
 
 export function personalOAuth(options: {
   home: string, port: number, scope: string, registration?: Registration
@@ -42,14 +42,13 @@ export function personalOAuth(options: {
     privatePath(file, false)
     return JSON.parse(readFileSync(file, 'utf8'))
   }
-  // Old sessions used the development ID. Keep it until the user signs out.
   const saved = read()
-  const registration = saved && !saved.clientId ? undefined : options.registration
+  const registration = options.registration
   if (registration && (registration.scope !== scope || !registration.redirect_uris.includes(callback))) {
     throw new LoginError('The requested permissions or callback differ from the published registration.')
   }
   const clientId = registration?.client_id ?? 'http://localhost?' + new URLSearchParams({scope, redirect_uri: callback})
-  if (saved?.clientId && saved.clientId !== clientId) throw new LoginError('The OAuth client changed. Use its original session directory.')
+  if (saved && saved.clientId !== clientId) throw new LoginError('The OAuth client changed. Use its original session directory.')
   const active = () => read()?.tokenSet.sub
   const remove = () => rmSync(file, {force: true})
   const states = new Map<string, NodeSavedState>()
@@ -82,7 +81,7 @@ export function personalOAuth(options: {
         if (current && current !== did) throw new LoginError('Sign out before changing accounts.')
         const temp = file + '.' + randomUUID()
         try {
-          writeFileSync(temp, JSON.stringify({...session, clientId: registration?.client_id}), {mode: 0o600, flag: 'wx', flush: true})
+          writeFileSync(temp, JSON.stringify({...session, clientId}), {mode: 0o600, flag: 'wx', flush: true})
           renameSync(temp, file)
         } finally { rmSync(temp, {force: true}) }
       },

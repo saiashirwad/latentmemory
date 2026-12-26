@@ -66,9 +66,10 @@ struct ATOAuth: Codable {
     private static let scope = "atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&action=create&manage=create"
     static let clientID = "https://auth.latentmemory.app/ios.json"
     // A refresh must use the registration that issued the original grant.
-    // Sessions from earlier builds have no stored client ID.
+    #if DEBUG && targetEnvironment(simulator)
     private static let developmentID = "http://localhost/?" + form(["scope": scope])
-    private let registration: String?
+    #endif
+    private let registration: String
 
     let key: Data
     private let endpoint: URL
@@ -125,7 +126,7 @@ struct ATOAuth: Codable {
 
     func exchange(_ params: [String: String], did: String, proof: ATProof) async throws -> Tokens {
         var params = params
-        params["client_id"] = registration ?? Self.developmentID
+        params["client_id"] = registration
         let data = try await proof.data(Self.post(endpoint, params))
         let tokens = try JSONDecoder().decode(Tokens.self, from: data)
         guard tokens.token_type.lowercased() == "dpop",
