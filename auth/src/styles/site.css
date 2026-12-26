@@ -149,10 +149,6 @@ h1 {
   line-height: 1.04;
   text-wrap: balance;
 }
-h1 em {
-  color: var(--mint);
-  font-style: normal;
-}
 h1.smaller {
   font-size: clamp(46px, 4.85vw, 78px);
   max-width: 10em;

@@ -2,30 +2,18 @@ import { createWalker } from './walker.js'
 import { createPhone, type Phase } from './phone'
 import { createPress } from './tap.js'
 import { subject, questions, answers, voiceLevel } from './narration'
-import { stop, review, next, round, steps } from './performance.js'
+import { stop, review, next, round } from './performance.js'
 
 type Camera = ReturnType<ReturnType<typeof createWalker>>
-type Landscape = (camera: Camera, now: number, moving: boolean) => void
-type Animate = (now: number, elapsed: number, started: boolean, moving: boolean, volume: number) => boolean
+type Landscape = (camera: Camera) => void
 
 const transcripts = answers.map(lines => lines.map(([, text]) => text).join(' '))
 
-// One clock drives the phone, voice, gesture and camera in every setting.
-export function playWalk(scene: HTMLElement, signal: AbortSignal, landscape: Landscape, idleWalk = false) {
+// One clock drives the phone, voice, gesture and camera.
+export function playWalk(scene: HTMLElement, signal: AbortSignal, landscape: Landscape) {
   const finger = scene.querySelector<HTMLImageElement>('#finger')!
-  const walk = createWalker(scene, signal, idleWalk ? steps : (t: number) => steps(t) - steps(0))
+  const walk = createWalker(scene, signal)
   const press = createPress(finger, scene.querySelector('.shot'), scene.querySelector('.mic'), answers.length)
-  return playDemo(scene, signal, (now, elapsed, started, moving, volume) => {
-    const camera = walk(now, elapsed, started || !idleWalk, volume, moving)
-    landscape(camera, now, moving)
-    if (started && moving) return press(elapsed)
-    finger.hidden = true
-    return false
-  })
-}
-
-// A phone can run by itself, without the walker, hand, or landscape.
-export function playDemo(scene: HTMLElement, signal?: AbortSignal, animate?: Animate) {
   const track = scene.querySelector('audio')!
   const caption = scene.querySelector('#demo-caption')!
   const phone = createPhone(scene.querySelector<HTMLElement>('.phone')!)
@@ -52,20 +40,23 @@ export function playDemo(scene: HTMLElement, signal?: AbortSignal, animate?: Ani
     const words = advancing ? 'You can edit your answers until the walk ends.'
       : phase === 'recording' && line ? '“' + line[1] + '”' : ''
     if (caption.textContent !== words) caption.textContent = words
+    landscape(walk(now, elapsed, volume(.045), moving))
+    const pressing = started && moving && press(elapsed)
+    if (!started || !moving) finger.hidden = true
     phone.show({
       topic: subject, question: questions[index + Number(advancing)],
       transcript: phase === 'reviewing' ? transcripts[index] : '',
       phase, hasAnswers: index > 0 || advancing, seconds: t, amplitude: volume(0),
-      pressing: animate?.(now, elapsed, started, moving, volume(.045)) ?? false,
+      pressing,
     })
-    if (!scene.hidden && !document.hidden && (!track.paused || (animate && moving && !started))) {
+    if (!scene.hidden && !document.hidden && (!track.paused || (moving && !started))) {
       frame = requestAnimationFrame(paint)
     }
   }
 
   function schedule() {
     cancelAnimationFrame(frame)
-    if (!signal?.aborted) frame = requestAnimationFrame(paint)
+    if (!signal.aborted) frame = requestAnimationFrame(paint)
   }
 
   function playback(label: string) {
@@ -94,7 +85,7 @@ export function playDemo(scene: HTMLElement, signal?: AbortSignal, animate?: Ani
     }
     if (track.ended) track.currentTime = 0
     track.play().catch(() => {
-      if (signal?.aborted) return
+      if (signal.aborted) return
       phone.playback('Try again', false)
       scene.classList.add('started')
       caption.textContent = 'Audio unavailable. Please try again.'
@@ -110,7 +101,7 @@ export function playDemo(scene: HTMLElement, signal?: AbortSignal, animate?: Ani
   document.addEventListener('visibilitychange', visibility, { signal })
   reduced.addEventListener('change', schedule, { signal })
   document.getElementById('help')?.addEventListener('click', () => track.pause(), { signal })
-  signal?.addEventListener('abort', () => {
+  signal.addEventListener('abort', () => {
     observer.disconnect()
     cancelAnimationFrame(frame)
     track.pause()

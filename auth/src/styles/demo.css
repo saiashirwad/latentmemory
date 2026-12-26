@@ -2,9 +2,13 @@ body:has(#welcome:not([hidden])) .landscape,
 body:has(#welcome:not([hidden]), #loading:not([hidden])) #help {
   display: none;
 }
-body:where(:has(#loading)):not(.studying) {
+body:not(.studying) {
   --headline: clamp(36px, 4.65vw, 78px);
-  background: #001b20;
+  --mint: #d8f8a4;
+  --paper: #fffdf5;
+  --dusk: 9 32 28;
+  background: rgb(var(--dusk));
+  color: var(--paper);
   main {
     margin: auto 0 auto var(--edge);
     padding: 20px 0 clamp(60px, 12svh, 160px);
@@ -159,8 +163,8 @@ body:has(#account:not([hidden])) .landscape::after {
   .shade {
     pointer-events: none;
     background:
-      linear-gradient(90deg, #001519ef 0%, #00191ca6 31%, transparent 54%),
-      linear-gradient(#00191e60, transparent 20%, transparent 83%, #00191e66);
+      linear-gradient(90deg, rgb(var(--dusk) / 92%), rgb(var(--dusk) / 66%) 31%, transparent 53%),
+      linear-gradient(transparent 50%, rgb(var(--dusk) / 12%) 72%, rgb(var(--dusk) / 54%));
   }
   #handle {
     margin-top: 24px;
@@ -213,7 +217,6 @@ body:has(#account:not([hidden])) .landscape::after {
     line-height: 1.18;
   }
   .world,
-  .ambient,
   .terrain,
   .person {
     position: absolute;
@@ -233,6 +236,7 @@ body:has(#account:not([hidden])) .landscape::after {
   }
   .person,
   .portrait {
+    filter: saturate(0.78) brightness(1.09);
     transform-origin: 100% 48%;
     transform: scale(1.18);
     z-index: 3;
@@ -304,7 +308,7 @@ body:has(#account:not([hidden])) .landscape::after {
   }
 }
 @media (aspect-ratio < 1/1), (max-width: 760px) and (orientation: portrait) {
-  body:where(:has(#loading)):not(.studying) {
+  body:not(.studying) {
     --headline: min(10vw, 54px);
     main {
       width: 100%;
@@ -363,7 +367,7 @@ body:has(#account:not([hidden])) .landscape::after {
       transform: translate(-60%, -50%);
     }
     .shade {
-      background: linear-gradient(#001b20, transparent 17%, transparent 84%, #001b20);
+      background: linear-gradient(rgb(var(--dusk)), transparent 16%, transparent 80%, rgb(var(--dusk)));
     }
     & {
       display: flex;

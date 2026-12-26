@@ -4,12 +4,10 @@ import '../styles/site.css'
 
 interface Props {
   title?: string
-  walk?: string
-  variant?: string
   article?: boolean
 }
 
-const {title, walk, article, variant} = Astro.props
+const {title, article} = Astro.props
 ---
 <!doctype html>
 <html lang="en">
@@ -22,7 +20,7 @@ const {title, walk, article, variant} = Astro.props
     <link rel="preload" href={outfit} as="font" type="font/ttf" crossorigin />
     <slot name="head" />
   </head>
-  <body class:list={[{privacy: article}]} data-walk={walk} data-copy={variant}>
+  <body class:list={[{privacy: article}]}>
     <slot />
   </body>
 </html>

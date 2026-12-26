@@ -12,7 +12,7 @@ export function ease(from, to, t) {
 
 // Heel strikes in recall.mp3. The walk slows down during review.
 // Include the neighboring footfalls when interpolating across a new question.
-export const contacts = [
+const contacts = [
   0.27, 0.87, 1.49, 2.09, 2.70, 3.34, 4.00, 4.64, 5.26, 5.85,
   6.43, 7.04, 7.65, 8.29, 8.93, 9.60, 10.25, 10.88, 11.51, 12.10,
   12.67, 13.25, 13.82, 14.41, 14.99, 15.56, 16.16, 16.75, 17.34, 17.94,

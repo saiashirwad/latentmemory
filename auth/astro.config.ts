@@ -33,7 +33,6 @@ export default defineConfig({
   security: {csp: true},
   markdown: {syntaxHighlight: false},
   vite: {
-    define: {'import.meta.env.LOCAL_STUDIES': 'false'},
     build: {assetsInlineLimit: 0},
     server: {fs: {allow: ['.', '../ios/Fonts']}},
   },

@@ -4,8 +4,7 @@
   font-display: swap;
 }
 
-/* The hand supplies the bounds. The screen uses a 393-point coordinate
-   system so the layout can also be inspected outside the perspective shot. */
+/* Scale the app’s 393-point layout to the phone in the walker’s hand. */
 .phone {
   container-type: inline-size;
   overflow: hidden;

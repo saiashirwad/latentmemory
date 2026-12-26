@@ -2,36 +2,22 @@
 import Phone from './Phone.astro'
 import WalkerClips from './WalkerClips.astro'
 import elm from '../assets/elm.webp?url'
-import grove from '../assets/grove.webp?url'
-import lakeshore from '../assets/lakeshore.webp?url'
+import tree from '../assets/tree.webp?url'
+import oak from '../assets/oak.webp?url'
+import sand from '../assets/sand.webp?url'
 import walker from '../assets/walker.webp?url'
 import tap from '../assets/tap.webp?url'
 import recording from '../assets/recall.mp3?url'
-
-interface Props {
-  scene?: 'elm' | 'common' | 'pond' | 'heather' | 'blossom' | 'ochre' | 'lake'
-  artwork?: string
-  specimens?: string
-}
-
-// Local studies supply their own scenery. Every walk shares the hand,
-// portrait, phone, and a single audio clock.
-const { scene = 'elm', artwork = elm, specimens = grove } = Astro.props
-const lake = scene === 'lake'
 ---
 
-<walk-demo class="vista" data-scene={scene} role="group" aria-label="A walk through the landscape, with a question on the phone">
+<walk-demo class="vista" role="group" aria-label="A walk through the landscape, with a question on the phone">
   <WalkerClips />
   <div class="scene">
     <div class="shot">
-      <img class="world" alt="" src={lake ? lakeshore : artwork} fetchpriority="high" />
-      {!lake && (
-        <>
-          <img class="trees" hidden alt="" src={specimens} />
-          <img class="paint" hidden alt="" src={lakeshore} />
-        </>
-      )}
-      <canvas class="ambient" aria-hidden="true" hidden width="1536" height="1024"></canvas>
+      <img class="world" alt="" src={elm} fetchpriority="high" />
+      <img class="tree" hidden alt="" src={tree} />
+      <img class="oak" hidden alt="" src={oak} />
+      <img class="sand" hidden alt="" src={sand} />
       <canvas class="terrain" aria-hidden="true" hidden width="1536" height="1024"></canvas>
       <img class="person" alt="" src={walker} />
       <canvas class="portrait" aria-hidden="true" hidden width="768" height="1024"></canvas>
@@ -57,16 +43,10 @@ const lake = scene === 'lake'
       if (!scene || this.controller) return
       this.controller = new AbortController()
       const { signal } = this.controller
-      const name = this.dataset.scene!
 
       // Wait for the caption and audio siblings when an island inserts its slot.
-      queueMicrotask(async () => {
-        if (import.meta.env.LOCAL_STUDIES && name === 'lake') {
-          const { mountLake } = await import('../animation/lake.js')
-          if (!signal.aborted) mountLake(scene, signal)
-        } else if (!signal.aborted) {
-          mountPark(scene, name, signal)
-        }
+      queueMicrotask(() => {
+        if (!signal.aborted) mountPark(scene, signal)
       })
     }
 

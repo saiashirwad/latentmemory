@@ -3,9 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev --config astro.local.config.ts --host 127.0.0.1",
+    "dev": "astro dev --host 127.0.0.1",
     "build:web": "astro build",
-    "build:previews": "astro build --config astro.local.config.ts",
     "preview": "astro preview",
     "check": "astro check && svelte-check --tsconfig ./tsconfig.json",
     "test": "npm run build:web && node test-web.ts",

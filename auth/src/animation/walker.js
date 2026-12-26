@@ -229,12 +229,12 @@ function renderer(gl, image) {
   }
 }
 
-export function createWalker(scene, signal, cadence = steps) {
+export function createWalker(scene, signal) {
   const image = scene.querySelector('.person')
   const canvas = scene.querySelector('.portrait')
   const arm = scene.querySelector('.arm')
-  let phase, entry, startDistance
-  let render, last, clock = 0, stride = 0, talking = 0, mouth = 0
+  const firstStep = steps(0)
+  let render, last, clock = 0, talking = 0, mouth = 0
 
   // Keep the poster until both texture and program are ready. On devices
   // without WebGL we can still animate the wrist and the body's weight shift.
@@ -252,31 +252,16 @@ export function createWalker(scene, signal, cadence = steps) {
   if (image.complete && image.naturalWidth) initialize()
   else image.addEventListener('load', initialize, { once: true, signal })
 
-  return (now, time, speaking, volume, moving) => {
+  return (now, time, volume, moving) => {
     const dt = last === undefined ? 0 : Math.min(0.06, (now - last) / 1000)
     last = now
-    if (!moving) {
-      clock = stride = talking = mouth = 0
-      phase = undefined
-    } else {
-      clock += dt
-      if (speaking) {
-        // Continue from the idle pose. Phase-lock to the recorded footsteps
-        // over two steps, without teleporting the camera when Play is hit.
-        if (phase === undefined) {
-          entry = stride / Math.PI - cadence(time)
-          phase = Math.round(entry)
-          startDistance = stride * 0.225 / TAU
-        }
-        stride = Math.PI * (cadence(time) + entry + (phase - entry) * ease(0, 1.23, time))
-      } else {
-        phase = undefined
-        stride += dt * TAU * (0.82 + 0.032 * sin(clock * 1.12) + 0.018 * sin(clock * 2.54))
-      }
-    }
+    if (moving) clock += dt
+    else clock = talking = mouth = 0
+    // Anchor the first pose to the poster, even on replay or after seeking.
+    const stride = moving ? Math.PI * (steps(time) - firstStep) : 0
     // A short attack and longer release keep plosives from snapping the jaw.
-    talking += (Number(speaking && moving) - talking) * (1 - Math.exp(-dt * 5))
-    const target = speaking && moving ? Math.min(1, Math.sqrt(volume * 1.8)) : 0
+    talking += (Number(moving) - talking) * (1 - Math.exp(-dt * 5))
+    const target = moving ? Math.min(1, Math.sqrt(volume * 1.8)) : 0
     mouth += (target - mouth) * (1 - Math.exp(-dt * (target > mouth ? 29 : 15)))
     const distance = (stride - 0.086 * sin(2 * stride)) * 0.225 / TAU
     const frame = pose(clock, stride, moving ? 0.79 + 0.21 * talking : 0, time % round, mouth, talking)
@@ -299,7 +284,6 @@ export function createWalker(scene, signal, cadence = steps) {
     return {
       distance,
       sway: 2.5 * sin(stride - 0.3),
-      sincePlay: speaking ? distance - startDistance : null,
       lift: 0.71 * Math.cos(2 * stride - 0.48),
     }
   }

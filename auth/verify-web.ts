@@ -25,7 +25,7 @@ try {
       if (!mobile) {
         const assets = await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => new URL(entry.name)).filter(url => url.pathname.startsWith('/assets/')).map(url => url.href))
-        for (const name of ['Outfit', 'elm', 'bend', 'grove', 'lakeshore', 'walker', 'tap']) {
+        for (const name of ['Outfit', 'elm', 'bend', 'tree', 'oak', 'sand', 'walker', 'tap']) {
           assert.ok(assets.some(asset => asset.includes('/' + name + '.')), 'Missing ' + name)
         }
         for (const path of new Set(assets)) {

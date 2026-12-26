@@ -10,23 +10,15 @@
   import SignIn from './SignIn.svelte'
   import Walk from './Walk.svelte'
 
-  interface Props {
-    children: Snippet
-    variant?: 'think' | 'study' | 'recall'
-    preview?: 'signing-in'
-  }
-
   type Screen =
     | { kind: 'welcome' }
     | { kind: 'loading'; activity: string; handle?: string }
     | { kind: 'account'; create: boolean; message: string }
     | { kind: 'walk' }
 
-  let { children, variant = 'think', preview }: Props = $props()
+  let { children }: { children: Snippet } = $props()
   let screen = $state.raw<Screen>({ kind: 'welcome' })
-  let loading = $derived(preview
-    ? { activity: 'Signing in', handle: 'you.bsky.social' }
-    : screen.kind === 'loading' ? screen : undefined)
+  let loading = $derived(screen.kind === 'loading' ? screen : undefined)
   let error = $state('')
   let ready = $state(false)
   let busy = $state(false)
@@ -37,7 +29,6 @@
 
   let client: BrowserOAuthClient
   let scope: string
-  let welcome = $state<HTMLElement>()
   let help: ReturnType<typeof Help>
   let walk = $state.raw<ReturnType<typeof Walk>>()
 
@@ -104,7 +95,6 @@
   }
 
   onMount(() => {
-    if (preview) return
     let disposed = false
     // Only the browser needs OAuth, IndexedDB or access to the callback URL.
     async function initialize() {
@@ -181,7 +171,7 @@
   <img src={bend} fetchpriority="low" alt="" />
 </div>
 <header>
-  <a class="brand" href={preview ? '/think.html' : '/'} aria-label="Latent Memory home">
+  <a class="brand" href="/" aria-label="Latent Memory home">
     <svg viewBox="2 0 34 36" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round" aria-hidden="true">
       <path d="M4 15v6 M11 9v18 M18 3v30 M25 10v16 M32 15v6" />
     </svg>LatentMemory
@@ -200,18 +190,10 @@
   </nav>
 </header>
 <main>
-  {#if !preview}
-    <section id="welcome" bind:this={welcome} hidden={screen.kind !== 'welcome'}>
-      {@render children()}
-      <SignIn
-        {variant}
-        disabled={!ready}
-        onedit={() => error = ''}
-        onopen={() => welcome?.querySelector('audio')?.pause()}
-        onsubmit={signIn}
-      />
-    </section>
-  {/if}
+  <section id="welcome" hidden={screen.kind !== 'welcome'}>
+    {@render children()}
+    <SignIn disabled={!ready} onedit={() => error = ''} onsubmit={signIn} />
+  </section>
   <section id="loading" hidden={!loading} role="status" aria-atomic="true">
     <h1><span id="activity">{loading?.activity ?? ''}</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></h1>
     <p id="signing-account">{loading?.handle ? '@' + loading.handle : ''}</p>

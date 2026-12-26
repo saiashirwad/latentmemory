@@ -1,6 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "src/**/*", "previews/**/*.astro", "previews/**/*.ts", "*.ts", "tests/*.ts"],
+  "include": [".astro/types.d.ts", "src/**/*", "*.ts", "tests/*.ts"],
   "exclude": ["site", "dist", "node_modules"],
   "compilerOptions": {
     "paths": {"@oauth": ["./src/lib/oauth.ts"]},

@@ -72,7 +72,7 @@ The browser keeps prompts and visible context in local storage. It discards a qu
 
 Astro builds the static website in `auth/site/`. Its pages and shared layout live in `auth/src/pages/` and `auth/src/layouts/`. A Svelte island manages the session, account setup and question editor. The illustrated phone and park use Astro components with a separate animation loop timed to the recording.
 
-For local development, run `npm ci --prefix auth` and `npm run dev --prefix auth -- --port 5190`. Open [the walk](http://127.0.0.1:5190/), [the sign-in preview](http://127.0.0.1:5190/signing-in), or [the phone](http://127.0.0.1:5190/phone). The local Astro config adds the [scene studies](auth/previews/walks/art-direction.md) and loopback OAuth. Use `npm run build:previews --prefix auth` for a separate static preview build. The release command `npm run build:web --prefix auth` uses the production OAuth registration.
+For local development, run `npm ci --prefix auth` and `npm run dev --prefix auth -- --port 5190`. Open [the walk](http://127.0.0.1:5190/). The dev server uses loopback OAuth. The release command `npm run build:web --prefix auth` uses the production OAuth registration.
 
 Maintainers can run the browser test with Chrome, Node 26 and the Mac and disposable PDS dependencies installed as above. It uses an isolated account on loopback. Only the last two checks use the live registrations. They stop at sign-in, before consent.
 
