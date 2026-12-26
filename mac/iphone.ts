@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process'
 import {X509Certificate} from 'node:crypto'
 import {join} from 'node:path'
-import {Effect} from 'effect'
+import {Cause, Effect} from 'effect'
 import {InputError} from './records.ts'
 
 interface Device {
@@ -45,7 +45,7 @@ export const installIPhone = Effect.fn('installIPhone')(function*(options: {
   const device = yield* Effect.try(() => chooseDevice(devicectl('list', 'devices').devices, options.device))
   const team = yield* Effect.try(() => options.team || signingTeam())
   if (!/^[A-Z0-9]{10}$/.test(team)) {
-    return yield* Effect.fail(new InputError('Check the development team.'))
+    return yield* new InputError('Check the development team.')
   }
   const root = join(import.meta.dirname, '..')
   const output = join(root, '.build/iphone')
@@ -58,4 +58,7 @@ export const installIPhone = Effect.fn('installIPhone')(function*(options: {
     'DEVELOPMENT_TEAM=' + team, 'PRODUCT_BUNDLE_IDENTIFIER=' + bundleId, 'build'])
   yield* run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', device, app, '--timeout', '90'])
   yield* run('xcrun', ['devicectl', 'device', 'process', 'launch', '--device', device, bundleId, '--timeout', '30'])
-})
+}, Effect.mapError(failure => {
+  const error = Cause.isUnknownError(failure) ? failure.cause : failure
+  return error instanceof InputError ? error : new InputError('Could not install the Spaces app. Check Xcode signing and device access.')
+}))

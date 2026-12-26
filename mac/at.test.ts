@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {execFileSync, spawn} from 'node:child_process'
+import {execFileSync, spawn, spawnSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
@@ -290,6 +290,30 @@ test('unordered pages preserve a mixed walk, thread receipts, assessments and re
   await assert.rejects(run('Review', {}), /Incomplete/)
   await assert.rejects(add(), /Incomplete/)
   assert.equal(records.size, 9)
+})
+
+test('CLI help and invalid flags leave the account alone and keep errors off stdout', t => {
+  const home = mkdtempSync(join(tmpdir(), 'lm-help-'))
+  t.after(() => rmSync(home, {recursive: true, force: true}))
+  const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, 'lm.ts'), ...args], {
+    env: {...process.env, LM_AT_FIXTURE: '', LM_AT_HOME: home}, encoding: 'utf8',
+  })
+  const help = run('mark-read', '--help')
+  assert.equal(help.status, 0)
+  assert.match(help.stdout, /lm mark-read --thread-id <string> --attempt-id <string>/)
+  assert.equal(help.stderr, '')
+  for (const args of [['find', '--limit', '1e2'], ['review', '--pending=false'], ['add', '--context', 'private']]) {
+    const result = run(...args)
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, /^Usage: lm /)
+    assert.doesNotMatch(result.stderr, /private|Error|\n +at /)
+  }
+  const status = run('status')
+  assert.equal(status.status, 1)
+  assert.equal(status.stdout, '')
+  assert.match(status.stderr, /^Sign in first/)
+  assert.deepEqual(readdirSync(home), [])
 })
 
 test('stdio starts before login, lists study fields and reports missing consent without creating a library', t => {

@@ -1,4 +1,4 @@
-import {Schema} from 'effect'
+import {Data, Schema} from 'effect'
 
 export const Text = Schema.NonEmptyString.check(Schema.isPattern(/\S/), Schema.isPattern(/^[^\0]*$/))
 const Timestamp = Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/),
@@ -35,10 +35,8 @@ export type Row = (typeof tables)[Table]['Type']
 
 export type Publish = (kind: Table, row: Row) => void
 
-export class InputError extends Error {
-  readonly status: number
+export class InputError extends Data.TaggedError('InputError')<{message: string, status: number}> {
   constructor(message: string, status = 400) {
-    super(message)
-    this.status = status
+    super({message, status})
   }
 }
