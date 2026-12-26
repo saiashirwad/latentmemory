@@ -1,17 +1,15 @@
 import {BrowserOAuthClient, type BrowserOAuthClientOptions, type OAuthSession} from '@atproto/oauth-client-browser'
-import {isValidHandle} from '@atproto/syntax'
 import {library, SpaceError} from '../space.ts'
 import {storageFor} from './cache.ts'
 import {openWalk} from './walk.ts'
 
 const get = (id: string) => document.getElementById(id)!
 const dialog = get('details') as HTMLDialogElement
-const handle = get('handle') as HTMLInputElement
 const error = get('error')
 const action = get('action')
 const list = get('questions')
 
-function show(screen: 'welcome' | 'custom' | 'account' | 'loading' | 'walk', message = '') {
+function show(screen: 'welcome' | 'account' | 'loading' | 'walk', message = '') {
   for (const panel of document.querySelectorAll('main > section')) {
     panel.toggleAttribute('hidden', panel.id !== screen)
   }
@@ -59,7 +57,7 @@ function explain(cause: unknown) {
   return 'We couldn’t reach your Space. Check your connection and try again.'
 }
 
-export async function start(options: BrowserOAuthClientOptions, scope: string) {
+export async function start(options: BrowserOAuthClientOptions, scope: string, signInProvider = 'https://bsky.social') {
   get('help').onclick = () => details(true)
   dialog.onclose = () => list.replaceChildren()
   window.addEventListener('pageshow', event => {
@@ -86,35 +84,15 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     return
   }
 
-  async function begin(identifier?: string) {
-    show('loading', identifier ? 'Finding your provider…' : 'Opening Bluesky…')
-    const signal = AbortSignal.timeout(25_000)
+  get('bluesky').onclick = async () => {
+    show('loading', 'Opening Bluesky…')
     try {
-      const expected = identifier && await client.identityResolver.resolve(identifier, {signal})
-      await client.signInRedirect(expected ? expected.did : 'https://bsky.social', {
-        signal, scope, state: expected ? expected.did : 'bluesky',
+      await client.signInRedirect(signInProvider, {
+        signal: AbortSignal.timeout(25_000), scope, state: 'bluesky',
       })
     } catch {
-      if (identifier) {
-        show('custom')
-        error.textContent = 'Couldn’t connect to that provider. Check the full handle and try again.'
-        handle.focus()
-      } else welcome('Couldn’t open Bluesky. Check your connection and try again.')
+      welcome('Couldn’t open Bluesky. Check your connection and try again.')
     }
-  }
-
-  get('bluesky').onclick = () => void begin()
-  get('other').onclick = () => { show('custom'); handle.focus() }
-  get('back').onclick = () => { welcome(); get('other').focus() }
-  get('handle-form').onsubmit = event => {
-    event.preventDefault()
-    const identifier = handle.value.trim().replace(/^@/, '').toLowerCase()
-    if (!isValidHandle(identifier)) {
-      error.textContent = 'Enter a full handle, like alex.bsky.social.'
-      handle.focus()
-      return
-    }
-    void begin(identifier)
   }
   get('logout').onclick = async () => {
     if (!session || (walk && !walk.canLeave())) return
@@ -122,7 +100,6 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     walk?.stop()
     walk = undefined
     session = undefined
-    handle.value = ''
     show('loading', 'Signing out…')
     try { await client.revoke(did); welcome() }
     catch { welcome('Signed out here. You can also revoke access with your provider.') }
@@ -162,7 +139,7 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     const account = result.session
     if (params && result.state !== 'bluesky' && result.state !== account.did) {
       await client.revoke(account.did)
-      welcome('That account didn’t match your handle. Please sign in again.')
+      welcome('That account didn’t match. Please sign in again.')
       return
     }
     session = account
@@ -179,6 +156,5 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
       params ? 'Couldn’t finish sign-in. Start again in this browser.' : 'Couldn’t restore your session. Please sign in again.')
   } finally {
     get('bluesky').removeAttribute('disabled')
-    get('other').removeAttribute('disabled')
   }
 }

@@ -15,17 +15,17 @@ assert.equal(privacy.status, 200)
 assert.match(await privacy.text(), /<h1[^>]*>Privacy<\/h1>/)
 const browser = await chromium.launch({channel: 'chrome'})
 try {
-  for (const custom of [false, true]) {
-    const page = await browser.newPage({viewport: custom ? {width: 390, height: 844} : {width: 1360, height: 830}})
+  for (const mobile of [false, true]) {
+    const page = await browser.newPage({viewport: mobile ? {width: 390, height: 844} : {width: 1360, height: 830}})
     try {
       const response = await page.goto(webClient.client_uri)
       assert.equal(response?.status(), 200)
       assert.match(response.headers()['content-security-policy'] ?? '', /script-src 'self'/)
       assert.match(response.headers()['cache-control'] ?? '', /no-cache/)
-      if (!custom) {
+      if (!mobile) {
         const assets = await page.evaluate(() => performance.getEntriesByType('resource')
           .map(entry => new URL(entry.name)).filter(url => url.pathname.startsWith('/assets/')).map(url => url.href))
-        for (const name of ['app.js', 'site.css', 'outfit.ttf', 'lagoon.svg']) {
+        for (const name of ['app.js', 'site.css', 'outfit.ttf', 'lakeshore.webp', 'walker.webp', 'demo.js', 'demo.css']) {
           const path = assets.find(a => a.endsWith('-' + name))
           assert.ok(path, 'Missing ' + name)
           const result = await page.request.head(path)
@@ -34,25 +34,18 @@ try {
         }
         console.log('PASS  Versioned assets with long-lived caching')
       }
-      await page.locator('#help').click()
-      await page.getByText('Connect your account').waitFor()
-      await page.getByRole('button', {name: 'Close'}).click()
-      if (custom) {
-        await page.locator('#other').click()
-        await page.fill('#handle', 'bsky.app')
-      }
       const [screen] = await Promise.all([
         page.waitForResponse(response => {
           const url = new URL(response.url())
           return url.origin === 'https://bsky.social' && url.pathname === '/oauth/authorize'
         }),
-        custom ? page.press('#handle', 'Enter') : page.locator('#bluesky').click(),
+        page.locator('#bluesky').click(),
       ])
       const url = new URL(screen.url())
       assert.equal(url.searchParams.get('client_id'), webClient.client_id)
       assert.ok(url.searchParams.get('request_uri'))
       assert.equal(screen.status(), 200)
-      console.log('PASS  Bluesky accepted', custom ? 'AT handle discovery' : 'direct sign-in')
+      console.log('PASS  Bluesky accepted', mobile ? 'mobile sign-in' : 'desktop sign-in')
     } finally {
       await page.close()
     }

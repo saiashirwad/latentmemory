@@ -13,7 +13,7 @@ copyFileSync('../ios/Fonts/Outfit-OFL.txt', outdir + '/Outfit-OFL.txt')
 copyFileSync('../ios/Assets.xcassets/AppIcon.appiconset/Space.png', outdir + '/icon.png')
 writeFileSync(outdir + '/client-metadata.json', JSON.stringify(webClient, null, 2) + '\n')
 const bundle = await build({
-  absWorkingDir: import.meta.dirname, entryPoints: ['web/main.ts'], write: false,
+  absWorkingDir: import.meta.dirname, entryPoints: ['web/main.ts', 'web/demo.js'], outdir, write: false,
   bundle: true, minify: true, legalComments: 'inline', platform: 'browser', format: 'esm', target: 'es2022',
 })
 
@@ -24,13 +24,18 @@ function asset(name: string, data: string | Uint8Array) {
   writeFileSync(outdir + path, data)
   return path
 }
-const script = asset('app.js', bundle.outputFiles[0].contents)
+const script = asset('app.js', bundle.outputFiles.find(file => file.path.endsWith('/main.js'))!.contents)
 const font = asset('outfit.ttf', readFileSync('../ios/Fonts/Outfit.ttf'))
 const landscape = asset('lagoon.svg', lagoon())
 const style = asset('site.css', readFileSync('web/site.css', 'utf8')
   .replaceAll('/outfit.ttf', font).replaceAll('/lagoon.svg', landscape))
+const demo = new Map(['lakeshore.webp', 'walker.webp', 'tap.webp', 'recall.mp3'].map(name =>
+  ['/' + name, asset(name, readFileSync('web/' + name))] as const))
+demo.set('/demo.js', asset('demo.js', bundle.outputFiles.find(file => file.path.endsWith('/demo.js'))!.contents))
+demo.set('/demo.css', asset('demo.css', readFileSync('web/demo.css', 'utf8').replaceAll('/walker.webp', demo.get('/walker.webp')!)))
 for (const file of ['index.html', 'privacy.html', '404.html']) {
-  const html = readFileSync('web/' + file, 'utf8')
+  let html = readFileSync('web/' + file, 'utf8')
     .replaceAll('/site.css', style).replaceAll('/outfit.ttf', font).replaceAll('/app.js', script)
+  for (const [name, path] of demo) html = html.replaceAll(name, path)
   writeFileSync(outdir + '/' + file, html)
 }

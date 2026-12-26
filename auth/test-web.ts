@@ -13,7 +13,7 @@ const origin = 'http://127.0.0.1:45543'
 await using pds = await startPds()
 const browser = await chromium.launch({channel: 'chrome'})
 try {
-  const {did, identifier, service, plcDirectoryUrl, consentURL} = pds.credentials
+  const {did, service, plcDirectoryUrl, consentURL} = pds.credentials
   const auth = 'http://localhost:' + new URL(service).port
   const script = await build({
     stdin: {resolveDir: process.cwd(), contents: `
@@ -25,7 +25,7 @@ try {
         clientMetadata: atprotoLoopbackClientMetadata('http://localhost?' + new URLSearchParams({scope, redirect_uri: location.origin + '/'})),
         allowHttp: true, plcDirectoryUrl: ${JSON.stringify(plcDirectoryUrl)},
         handleResolver: {resolve: async () => ${JSON.stringify(did)}},
-      }, scope)
+      }, scope, ${JSON.stringify(did)})
     `},
     bundle: true, platform: 'browser', format: 'esm', write: false,
   })
@@ -117,12 +117,56 @@ try {
   }
   try {
     await page.goto(origin)
-    await click('other')
-    await page.fill('#handle', 'not-a-handle')
-    await page.press('#handle','Enter')
-    await page.getByText(/Enter a full handle/).waitFor()
-    await page.fill('#handle', '@' + identifier)
-    await page.press('#handle','Enter')
+    // The narrated example must work under the site's CSP without a microphone.
+    const demo = page.locator('#welcome')
+    const audio = demo.locator('audio')
+    await audio.evaluate(element => { (element as HTMLAudioElement).muted = true })
+    // The button travels with the wrist. Click where the person sees
+    // it rather than waiting for its bounding rectangle to stop moving.
+    const play = demo.locator('#play')
+    await play.waitFor()
+    const button = await play.boundingBox()
+    assert.ok(button)
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+    await page.locator('#welcome.recording .mic').waitFor()
+    // The ambient pass is limited to the sky, trees and shoreline.
+    // Travel belongs to a different canvas, below the actor.
+    await demo.locator('.ambient').waitFor()
+    await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0.25)
+    assert.equal(await demo.locator('.world').evaluate(el => getComputedStyle(el).transform), 'none')
+    const coverage = await demo.locator('.ambient').evaluate(element => {
+      const ctx = (element as HTMLCanvasElement).getContext('2d')!
+      const painted = (x: number, y: number, w: number, h: number) =>
+        ctx.getImageData(x, y, w, h).data.some(value => value !== 0)
+      return {bend: painted(448, 536, 200, 100), lake: painted(1120, 490, 300, 200),
+        trees: painted(288, 200, 280, 240)}
+    })
+    assert.deepEqual(coverage, {bend: false, lake: false, trees: true})
+    const ground = demo.locator('.terrain')
+    await ground.waitFor()
+    const travel = await ground.evaluate(async element => {
+      const ctx = (element as HTMLCanvasElement).getContext('2d')!
+      const trail = () => ctx.getImageData(459, 760, 152, 95).data
+      const first = trail()
+      const arm = document.querySelector<HTMLElement>('.arm')!
+      const initial = arm.style.transform
+      for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+      const last = trail()
+      return {
+        forward: last.some((channel, i) => Math.abs(channel - first[i]) > 8),
+        wrist: arm.style.transform !== initial,
+        mountain: ctx.getImageData(760, 220, 420, 185).data.some(value => value !== 0),
+      }
+    })
+    assert.deepEqual(travel, {forward: true, wrist: true, mountain: false})
+    await page.emulateMedia({reducedMotion: 'reduce'})
+    await demo.locator('.ambient').waitFor({state: 'hidden'})
+    await ground.waitFor({state: 'hidden'})
+    await page.emulateMedia({reducedMotion: 'no-preference'})
+    await audio.evaluate(element => { (element as HTMLAudioElement).playbackRate = 3 })
+    await page.locator('#welcome.reviewing .draft').waitFor()
+    await demo.getByText(/You change your profile photo/).waitFor()
+    await click('bluesky')
     assert.equal(await heading(), 'Set up your Space')
     assert.equal(page.url(), origin + '/')
     assert.equal(creates, 0)
@@ -317,9 +361,7 @@ try {
     // Restore an actual grant from the read-only website using the new client.
     await page.evaluate(() => sessionStorage.setItem('test:readOnly', 'true'))
     await page.reload()
-    await click('other')
-    await page.fill('#handle', identifier)
-    await page.press('#handle','Enter')
+    await click('bluesky')
     await ready()
     await page.evaluate(() => sessionStorage.removeItem('test:readOnly'))
     await page.reload()
