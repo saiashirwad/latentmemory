@@ -41,13 +41,14 @@ function pack(images) {
   return { atlas, coords }
 }
 
-function upload(gl, image, repeat) {
+function upload(gl, image, repeat, mirror = false) {
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, mirror ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE)
+  if (mirror) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
   if (!repeat) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4)
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
   if (aniso && repeat) {
@@ -58,10 +59,10 @@ function upload(gl, image, repeat) {
   return texture
 }
 
-export function trailRenderer(canvas, surface, images) {
+export function trailRenderer(canvas, surface, images, lawn) {
   const packed = pack(images)
   const gl = packed && canvas.getContext('webgl2', { antialias: false, depth: false })
-  if (!gl) return flatRenderer(canvas, surface)
+  if (!gl) return flatRenderer(canvas, surface, lawn)
 
   const program = gl.createProgram()
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
@@ -76,6 +77,7 @@ export function trailRenderer(canvas, surface, images) {
   gl.useProgram(program)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  const grass = lawn && upload(gl, lawn, true, true)
   const road = upload(gl, surface, true)
   const sheet = upload(gl, packed.atlas, false)
   const data = new Float32Array(2048 * 6 * 6)
@@ -113,8 +115,15 @@ export function trailRenderer(canvas, surface, images) {
       point(x, y + height, 1, u, bottom, opacity)
       point(x + width, y + height, 1, right, bottom, opacity)
     },
-    ribbon(sections) {
+    ribbon(sections, field) {
       draw(sheet, gl.TRIANGLES)
+      if (grass) {
+        for (const { y, z, left, right, v, opacity } of field) {
+          point(0, y, z, left, v, opacity)
+          point(canvas.width, y, z, right, v, opacity)
+        }
+        draw(grass, gl.TRIANGLE_STRIP)
+      }
       for (const { x, y, z, v, opacity } of sections) {
         point(x, y, z, 0, v, opacity)
         point(x + surface.width / z, y, z, 1, v, opacity)
@@ -126,7 +135,7 @@ export function trailRenderer(canvas, surface, images) {
 }
 
 // Without WebGL use the same cross sections, sampled once per screen row.
-function flatRenderer(canvas, surface) {
+function flatRenderer(canvas, surface, lawn) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   // Canvas implementations vary in how they downsample an image. Keep
@@ -152,6 +161,21 @@ function flatRenderer(canvas, surface) {
     }
     return variants[level]
   }
+  // Match MIRRORED_REPEAT on the software path with one mirrored tile.
+  let grass
+  if (lawn) {
+    const tile = document.createElement('canvas')
+    tile.width = lawn.width * 2
+    tile.height = lawn.height * 2
+    const c = tile.getContext('2d')
+    for (const x of [-1, 1]) {
+      for (const y of [-1, 1]) {
+        c.setTransform(x, 0, 0, y, x < 0 ? tile.width : 0, y < 0 ? tile.height : 0)
+        c.drawImage(lawn, 0, 0)
+      }
+    }
+    grass = ctx.createPattern(tile, 'repeat')
+  }
   const levels = [surface]
   while (levels.at(-1).height > 64) {
     const prev = levels.at(-1)
@@ -170,7 +194,23 @@ function flatRenderer(canvas, surface) {
       ctx.drawImage(sprite, 0, 0)
       ctx.resetTransform()
     },
-    ribbon(sections) {
+    ribbon(sections, field) {
+      if (grass) {
+        ctx.fillStyle = grass
+        let i = 1
+        for (let y = Math.ceil(field[0].y); y < canvas.height; y++) {
+          while (i < field.length - 1 && field[i].y < y) i++
+          const a = field[i - 1], b = field[i]
+          const m = (y - a.y) / (b.y - a.y)
+          const u = a.left + (b.left - a.left) * m
+          const v = a.v + (b.v - a.v) * m
+          const w = canvas.width / (a.right + (b.right - a.right) * m - u)
+          ctx.globalAlpha = a.opacity + (b.opacity - a.opacity) * m
+          ctx.setTransform(w / lawn.width, 0, 0, 1, -u * w, y - v * lawn.height)
+          ctx.fillRect(u * lawn.width, v * lawn.height, canvas.width * lawn.width / w, 1)
+        }
+        ctx.resetTransform()
+      }
       let i = 1
       for (let y = Math.ceil(sections[0].y); y < canvas.height; y++) {
         while (i < sections.length - 1 && sections[i].y < y) i++

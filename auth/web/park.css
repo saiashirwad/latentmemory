@@ -1,0 +1,52 @@
+body[data-walk=heather] {
+  --accent: #edc1ff;
+  --dusk: 21 15 45;
+  --cast: hue-rotate(-11deg) saturate(.81);
+}
+body[data-walk=ochre] {
+  --accent: #ffcf86;
+  --dusk: 40 24 27;
+  --cast: saturate(.88) brightness(1.08);
+}
+body[data-walk=blossom] {
+  --accent: #ffbed6;
+  --dusk: 6 25 48;
+  --cast: hue-rotate(-10deg) saturate(.73);
+}
+body[data-walk]:has(#welcome:not([hidden])) {
+  --mint: var(--accent);
+  --paper: #fffdf5;
+  background: rgb(var(--dusk));
+  color: var(--paper);
+}
+body[data-walk] #welcome {
+  .shade {
+    background:
+      linear-gradient(90deg, rgb(var(--dusk) / 92%), rgb(var(--dusk) / 66%) 31%, transparent 53%),
+      linear-gradient(transparent 50%, rgb(var(--dusk) / 12%) 72%, rgb(var(--dusk) / 54%));
+  }
+  .portrait, .person {
+    filter: var(--cast);
+  }
+}
+@media (aspect-ratio < 1/1) {
+  body[data-walk] #welcome .shade {
+    background: linear-gradient(rgb(var(--dusk)), transparent 16%, transparent 80%, rgb(var(--dusk)));
+  }
+}
+
+body[data-walk=elm] {
+  --accent: #d8f8a4;
+  --dusk: 9 32 28;
+  --cast: saturate(.78) brightness(1.09);
+}
+body[data-walk=common] {
+  --accent: #ffedb0;
+  --dusk: 19 39 42;
+  --cast: saturate(.72) brightness(1.1);
+}
+body[data-walk=pond] {
+  --accent: #ffcf93;
+  --dusk: 33 33 26;
+  --cast: saturate(.72) brightness(1.01);
+}

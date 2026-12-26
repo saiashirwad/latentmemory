@@ -46,7 +46,7 @@ function ribbon(camera, sections) {
 
 // Build a repeating ground texture from the painted trail, leaving out the
 // large stones. Those have their own footprints and are projected separately.
-function pathMaterial(image) {
+export function pathMaterial(image, sand = [198, 187, 150], shoulders = true) {
   const texture = document.createElement('canvas')
   const period = 484
   texture.width = nearWidth
@@ -76,18 +76,19 @@ function pathMaterial(image) {
   const out = ground.getContext('2d')
   // Both shoulders belong to the same texture as the trail. Prefilter
   // leaf litter with the sand so their boundary never breaks into specks.
-  out.fillStyle = '#082720'
-  out.fillRect(0, 0, ground.width, mapHeight)
-  out.globalAlpha = 0.3
-  for (let y = 0; y < mapHeight; y += 256) {
-    for (let x = 0; x < ground.width; x += 320) {
-      out.drawImage(image, 0, 555, 295, 280, x, y, 320, 256)
+  if (shoulders) {
+    out.fillStyle = '#082720'
+    out.fillRect(0, 0, ground.width, mapHeight)
+    out.globalAlpha = 0.3
+    for (let y = 0; y < mapHeight; y += 256) {
+      for (let x = 0; x < ground.width; x += 320) {
+        out.drawImage(image, 0, 555, 295, 280, x, y, 320, 256)
+      }
     }
+    out.globalAlpha = 1
   }
-  out.globalAlpha = 1
   const pixels = out.createImageData(nearWidth, mapHeight)
   const data = pixels.data
-  const sand = [198, 187, 150]
   let seed = 92
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let y = 0; y < mapHeight; y++) {

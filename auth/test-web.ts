@@ -125,25 +125,40 @@ try {
     // it rather than waiting for its bounding rectangle to stop moving.
     const play = demo.locator('#play')
     await play.waitFor()
+    const phone = demo.locator('.phone')
+    const firstPrompt = 'Does dropping a Tokio JoinHandle cancel the task?'
+    await phone.getByText(firstPrompt).waitFor()
+    // Check the app's point measurements outside the rotating wrist.
+    const layout = () => phone.evaluate(el => {
+      const screen = el.cloneNode(true) as HTMLElement
+      Object.assign(screen.style, {position: 'fixed', width: '393px', height: '765px'})
+      document.body.append(screen)
+      try {
+        const box = (selector: string) => screen.querySelector(selector)!.getBoundingClientRect()
+        const label = box('.subject'), chevron = box('.topic .chevron'), primary = box('.mic')
+        return {
+          aligned: Math.abs(chevron.top + chevron.height / 2 - label.top - label.height / 2) < 0.5,
+          chevron: chevron.width, width: primary.width, height: primary.height,
+          center: primary.left + primary.width / 2 - screen.getBoundingClientRect().left,
+        }
+      } finally { screen.remove() }
+    })
+    assert.deepEqual(await layout(), {aligned: true, chevron: 12, width: 189, height: 60, center: 196.5})
+    const promptTop = await phone.locator('h2').evaluate(el => (el as HTMLElement).offsetTop)
     const button = await play.boundingBox()
     assert.ok(button)
     await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
     await page.locator('#welcome.recording .mic').waitFor()
-    // The ambient pass is limited to the sky, trees and shoreline.
-    // Travel belongs to a different canvas, below the actor.
-    await demo.locator('.ambient').waitFor()
-    await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0.25)
+    assert.deepEqual(await layout(), {aligned: true, chevron: 12, width: 64, height: 64, center: 196.5})
+    assert.equal(await phone.locator('h2').evaluate(el => (el as HTMLElement).offsetTop), promptTop)
+    await phone.locator('.topic').waitFor({state: 'hidden'})
+    await phone.locator('.hint').waitFor({state: 'hidden'})
+    // The park background stays still. The lawn, trees, and path share
+    // the moving terrain, including in the distant bend.
     assert.equal(await demo.locator('.world').evaluate(el => getComputedStyle(el).transform), 'none')
-    const coverage = await demo.locator('.ambient').evaluate(element => {
-      const ctx = (element as HTMLCanvasElement).getContext('2d')!
-      const painted = (x: number, y: number, w: number, h: number) =>
-        ctx.getImageData(x, y, w, h).data.some(value => value !== 0)
-      return {bend: painted(448, 536, 200, 100), lake: painted(1120, 490, 300, 200),
-        trees: painted(288, 200, 280, 240)}
-    })
-    assert.deepEqual(coverage, {bend: false, lake: false, trees: true})
     const ground = demo.locator('.terrain')
     await ground.waitFor()
+    await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0.8)
     const travel = await ground.evaluate(async element => {
       // Copy in the same frame that renders the WebGL drawing buffer.
       const scene = element as HTMLCanvasElement
@@ -157,24 +172,27 @@ try {
         ctx.drawImage(scene, 0, 0)
         return {
           path: ctx.getImageData(459, 760, 152, 95).data,
-          bend: ctx.getImageData(349, 529, 310, 49).data,
+          lawn: ctx.getImageData(801, 820, 145, 96).data,
+          bend: ctx.getImageData(486, 632, 198, 65).data,
         }
       }
       const first = await sample()
       const arm = document.querySelector<HTMLElement>('.arm')!
       const initial = arm.style.transform
-      for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+      // Compare half a step, independent of the display refresh rate.
+      const clock = document.querySelector('audio')!
+      const start = clock.currentTime
+      while (clock.currentTime < start + .32 && !clock.paused) await new Promise(requestAnimationFrame)
       const last = await sample()
       return {
         forward: last.path.some((channel, i) => Math.abs(channel - first.path[i]) > 8),
         bend: last.bend.some((channel, i) => Math.abs(channel - first.bend[i]) > 8),
+        lawn: last.lawn.some((channel, i) => Math.abs(channel - first.lawn[i]) > 8),
         wrist: arm.style.transform !== initial,
-        // The passing pine can cross the right mountain. The Moon and
-        // distant ridge remain clear throughout the walk.
-        sky: ctx.getImageData(660, 107, 153, 232).data.some(value => value !== 0),
+        sky: ctx.getImageData(0, 0, 56, 42).data.some(value => value !== 0),
       }
     })
-    assert.deepEqual(travel, {forward: true, bend: true, wrist: true, sky: false})
+    assert.deepEqual(travel, {forward: true, bend: true, lawn: true, wrist: true, sky: false})
     await play.evaluate(el => (el as HTMLButtonElement).click())
     await demo.getByRole('button', {name: 'Resume'}).waitFor()
     await demo.locator('time').waitFor()
@@ -183,15 +201,27 @@ try {
     assert.deepEqual(await play.boundingBox(), paused)
     await play.click()
     await page.emulateMedia({reducedMotion: 'reduce'})
-    await demo.locator('.ambient').waitFor({state: 'hidden'})
-    await ground.waitFor({state: 'hidden'})
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    // In reduced motion the rendered path stays visible, frozen in place.
+    await ground.waitFor()
+    const still = await demo.locator('.arm').evaluate(el => (el as HTMLElement).style.transform)
+    await page.waitForTimeout(110)
+    assert.equal(await demo.locator('.arm').evaluate(el => (el as HTMLElement).style.transform), still)
     await page.emulateMedia({reducedMotion: 'no-preference'})
-    await audio.evaluate(element => { (element as HTMLAudioElement).playbackRate = 3 })
+    // Let both questions play through. The fixture serves whole assets
+    // without range requests, so arbitrary seeks are not guaranteed.
+    await audio.evaluate(element => { (element as HTMLAudioElement).playbackRate = 4 })
     await page.locator('#welcome.reviewing .draft').waitFor()
-    await demo.getByText(/When you lean into a turn/).waitFor()
+    assert.deepEqual(await layout(), {aligned: true, chevron: 0, width: 189, height: 60, center: 268.5})
+    assert.match(await phone.locator('.draft').innerText(), /detaches the task/)
+    assert.ok(await phone.locator('.discard').isVisible() && await phone.locator('.add').isVisible())
+    await phone.getByText(/guard across .await/).waitFor()
     await demo.getByText(/You can edit your answers/).waitFor()
+    await phone.locator('time').waitFor()
+    assert.match(await phone.locator('time').innerText(), /^00:0[01]$/)
+    await phone.getByText(/pop the job inside a little block/).waitFor()
     await demo.getByRole('button', {name: 'Replay walk'}).waitFor()
-    assert.equal(await demo.locator('h2').textContent(), 'Why does the Moon seem to follow you when you walk?')
+    await phone.getByText(firstPrompt).waitFor()
     await click('bluesky')
     assert.equal(await heading(), 'Set up your Space')
     assert.equal(page.url(), origin + '/')

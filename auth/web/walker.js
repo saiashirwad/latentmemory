@@ -1,4 +1,4 @@
-import { ease, steps, next, reset, stop, save } from './performance.js'
+import { ease, steps, next, round, stop, save } from './performance.js'
 
 // The illustration is the rest pose. Positions, pivots and depths are in the
 // original 1536 x 1024 camera frame, with positive z towards the viewer.
@@ -15,21 +15,20 @@ function pose(clock, stride, effort, t, voice, talking) {
     const step = (stride - lag) * 2
     return (Math.cos(step) + 0.21 * Math.cos(2 * step - 0.58)) * effort
   }
-  // He tracks the passing pine, looks up to the Moon, then looks back
-  // to check the transcript. The hand follows the gaze with a small delay.
-  const pine = talking * (ease(3.1, 4.65, t) - ease(6.32, 7.6, t))
-  const moon = talking * (ease(6.5, 8.1, t) - ease(10.6, 12.38, t)
+  // Look up while thinking, then focus on the phone during review.
+  const aside = talking * (ease(3.1, 4.65, t) - ease(6.32, 7.6, t))
+  const lookUp = talking * (ease(6.5, 8.1, t) - ease(10.6, 12.38, t)
     + 0.56 * (ease(15.75, 16.98, t) - ease(19.1, 20.85, t)))
   const glance = talking * (ease(3.58, 5.39, t) - ease(10.8, 13.7, t)
     + 0.49 * (ease(16.3, 17.45, t) - ease(19.5, 21.37, t)))
   const nod = talking * (pulse(t, 11.25, 0.19) - 0.44 * pulse(t, 11.53, 0.23) +
     0.64 * pulse(t, 12.19, 0.27) + 0.34 * pulse(t, 21.46, 0.34))
-  const read = talking * (ease(20.97, 22.35, t) - ease(next + 1.54, reset + 0.3, t))
+  const read = talking * (ease(20.97, 22.35, t) - ease(next + 1.54, round, t))
   const reach = talking * (pulse(t, stop, 0.55) + pulse(t, save, 0.51))
   const press = talking * (pulse(t, stop + 0.06, 0.095) + pulse(t, save + 0.06, 0.095))
-  const turn = 0.017 * weight + 0.019 * sin(0.91 * clock) - 0.115 * pine + 0.148 * moon - 0.068 * read
+  const turn = 0.017 * weight + 0.019 * sin(0.91 * clock) - 0.115 * aside + 0.148 * lookUp - 0.068 * read
   const pitch = 0.01 * sin(stride * 2 - 0.9) * effort + 0.012 * breath +
-    0.084 * nod - 0.123 * moon + 0.065 * read
+    0.084 * nod - 0.123 * lookUp + 0.065 * read
   // Shoulder rotation feeds the elbow. Flexion compensates most of the
   // vertical displacement at the phone, especially as he reaches to tap.
   const shoulderX = 9 * weight
@@ -38,16 +37,16 @@ function pose(clock, stride, effort, t, voice, talking) {
   const steady = 1 - 0.62 * read
   return {
     trunk: [shoulderX, shoulderY, 0.046 * sin(stride + 1.2) * effort, breath],
-    head: [7.6 * sin(stride - 0.24) * effort + 9 * pine - 13 * moon,
-      4.1 * impact(0.26) - 1.7 * breath - 13 * moon + 6 * read + 5 * nod, turn, pitch],
-    detail: [voice, 0.011 * weight - 0.044 * nod + 0.071 * moon - 0.028 * read,
+    head: [7.6 * sin(stride - 0.24) * effort + 9 * aside - 13 * lookUp,
+      4.1 * impact(0.26) - 1.7 * breath - 13 * lookUp + 6 * read + 5 * nod, turn, pitch],
+    detail: [voice, 0.011 * weight - 0.044 * nod + 0.071 * lookUp - 0.028 * read,
       1.85 * impact(0.55) + 0.8 * sin(clock * 3.2), reach],
     wrist: [
-      steady * elbow - 17 * glance + 8 * read - 2.7 * press,
+      steady * elbow - 7 * glance + 6 * read - 2.7 * press,
       steady * (0.29 * shoulderY + 3.3 * impact(0.49) + 2.5 * weight) - 1.4 * breath +
-        58 * glance - 18 * read + 2 * reach + 3.3 * press,
-      0.64 * sin(stride + 1.25) * effort * steady - 3.4 * glance + 1.7 * read,
-      0.53 * impact(0.38) * steady + 6.8 * glance - 2.6 * read + 1.35 * press,
+        16 * glance - 9 * read + 2 * reach + 3.3 * press,
+      0.64 * sin(stride + 1.25) * effort * steady - 1.1 * glance + .8 * read,
+      0.53 * impact(0.38) * steady + 1.65 * glance - 1.2 * read + 1.35 * press,
     ],
   }
 }
@@ -152,7 +151,7 @@ void main() {
     // Skip the head in the upper left of the atlas.
     uv.x = max(uv.x, 350. * (1. - smoothstep(580., 616., p.y)));
   }
-  // Filtered moonlight passes from the front of the face to the shoulder.
+  // Filtered light passes from the front of the face to the shoulder.
   float angle = 6.2831853 * (travel + 0.00045 * (500. - p.y) - 0.0006 * (p.x - 1420.)) / 12.;
   light *= 1. + 0.055 * sin(4. * angle) + 0.035 * cos(6. * angle);
 
@@ -230,7 +229,7 @@ function renderer(gl, image) {
   }
 }
 
-export function createWalker(scene) {
+export function createWalker(scene, cadence = steps) {
   const image = scene.querySelector('.person')
   const canvas = scene.querySelector('.portrait')
   const arm = scene.querySelector('.arm')
@@ -265,11 +264,11 @@ export function createWalker(scene) {
         // Continue from the idle pose. Phase-lock to the recorded footsteps
         // over two steps, without teleporting the camera when Play is hit.
         if (phase === undefined) {
-          entry = stride / Math.PI - steps(time)
+          entry = stride / Math.PI - cadence(time)
           phase = Math.round(entry)
           startDistance = stride * 0.225 / TAU
         }
-        stride = Math.PI * (steps(time) + entry + (phase - entry) * ease(0, 1.23, time))
+        stride = Math.PI * (cadence(time) + entry + (phase - entry) * ease(0, 1.23, time))
       } else {
         phase = undefined
         stride += dt * TAU * (0.82 + 0.032 * sin(clock * 1.12) + 0.018 * sin(clock * 2.54))
@@ -280,7 +279,7 @@ export function createWalker(scene) {
     const target = speaking && moving ? Math.min(1, Math.sqrt(volume * 1.8)) : 0
     mouth += (target - mouth) * (1 - Math.exp(-dt * (target > mouth ? 29 : 15)))
     const distance = (stride - 0.086 * sin(2 * stride)) * 0.225 / TAU
-    const frame = pose(clock, stride, moving ? 0.79 + 0.21 * talking : 0, time, mouth, talking)
+    const frame = pose(clock, stride, moving ? 0.79 + 0.21 * talking : 0, time % round, mouth, talking)
     const [x, y, roll, tilt] = frame.wrist
     // Same canopy shadows as the jacket shader, with the hand slightly ahead.
     const angle = TAU * (distance + 0.14) / 12

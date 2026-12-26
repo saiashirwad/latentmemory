@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/demo.css">
   <script type="module" src="/demo.js"></script>
 </head>
-<body>
+<body data-walk="elm">
   <div class="landscape" aria-hidden="true"></div>
   <header>
     <a class="brand" href="/" aria-label="Latent Memory home">
@@ -31,26 +31,14 @@
     <section id="welcome">
       <div class="vista" aria-label="A walk through the landscape, with a question on the phone">
 <svg width="0" height="0" class="clips" aria-hidden="true"><clipPath id="cut" clipPathUnits="objectBoundingBox"><path transform="scale(.00065104167 .0009765625)" d="M657 902Q662 894 691 886L720 837Q731 815 765 814Q790 776 786 736Q788 697 794 657Q793 634 798 621Q816 581 823 532Q824 517 834 510Q855 487 859 476C864 445 871 414 896 436L896 297Q896 254 938 253L1159 254Q1201 254 1201 299L1201 481C1240 484 1230 528 1201 538L1201 553C1250 540 1252 600 1201 612L1201 620C1241 606 1250 668 1201 683L1201 691C1240 688 1240 730 1201 743L1201 785Q1201 822 1167 822L1018 827L916 902Z M898 533L888 549L884 582L898 564Z"/></clipPath><clipPath id="body" clipPathUnits="objectBoundingBox"><path transform="scale(.00065104167 .0009765625)" d="M1269 0 Q1245 26 1270 54 Q1246 73 1264 105 Q1260 82 1289 72 Q1278 128 1333 131 Q1301 126 1300 107 Q1319 125 1336 124 Q1312 158 1301 131 Q1294 169 1337 155 Q1304 202 1337 220 Q1320 184 1353 173 Q1335 206 1369 230 Q1358 233 1342 216 Q1357 240 1377 236 L1382 264 Q1375 309 1404 378 C1415 414 1419 456 1444 499 Q1452 518 1473 523 Q1428 541 1403 573 L1394 608 L1310 635 Q1277 679 1279 711 L1251 760 L1245 808 Q1061 831 911 964 L869 1024 H1536 V0Z"/></clipPath></svg>
-<div class="scene"><div class="shot"><img alt="" class="world" fetchpriority="high" src="/lakeshore.webp"><canvas class="ambient" hidden width="1536" height="1024"></canvas>
+<div class="scene"><div class="shot"><img alt="" class="world" fetchpriority="high" src="/elm.webp"><img hidden class="trees" alt="" src="/grove.webp"><img hidden class="paint" alt="" src="/lakeshore.webp"><canvas class="ambient" hidden width="1536" height="1024"></canvas>
 <canvas class="terrain" aria-hidden="true" hidden width="1536" height="1024"></canvas>
 <img class="person" src="/walker.webp" alt=""><canvas class="portrait" aria-hidden="true" hidden width="768" height="1024"></canvas>
-<div class="arm"><div class="hand"><div class="phone"><div class="island"></div><div class="topic"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round"><path d="M4 15v6 M11 9v18 M18 3v30 M25 10v16 M32 15v6"/></svg> Everyday puzzles ⌄<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 6h4c5 0 7 12 12 12h4m-4-4 4 4-4 4M2 18h4c5 0 7-12 12-12h4m-4-4 4 4-4 4"/></svg></div>
-<h2>Why does the Moon seem to follow you when you walk?</h2>
-<div class="hint"><svg viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9Z M10 20h4 M11 23h2"/></svg>Hint</div>
-<div class="draft"></div>
-<div class="reference"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Reference answer　⌄</div>
-<div class="listen">▶ Play recording<span>Saving keeps text only.</span></div>
-<div class="dock">
-<svg class="idleIcon" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.2M9 9h.2M13 9h.2M17 9h.2M5 12h.2M9 12h.2M13 12h.2M17 12h.2M8 15h8"/></svg>
-<svg class="reviewIcon" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></svg>
-<svg class="reviewIcon" viewBox="0 0 24 24"><rect x="6" y="2" width="6" height="13" rx="3"/><path d="M2 11a7 7 0 0014 0M9 18v4M17 5h6M20 2v6"/></svg>
-<button id="play" class="mic" aria-label="Play 31-second walk"><svg class="idleIcon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg><svg class="reviewIcon" viewBox="0 0 24 24"><path d="M4 12l6 6L21 5"/></svg></button>
-<svg class="idleIcon" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg><time></time></div></div></div>
-</div><img hidden id="finger" alt="" src="/tap.webp"></div></div>
+<div class="arm"><div class="hand"><!-- walk phone --></div></div>
+<img hidden id="finger" alt="" src="/tap.webp"></div></div>
 <div class="shade"></div>
       </div>
       <h1>Take a question<br><em>for a walk.</em></h1>
-      <p class="intro">Recall what you studied. Out loud.</p>
       <button id="bluesky" disabled>Sign in with Bluesky</button>
       <div id="demo-caption" role="status"></div>
       <audio preload="none" src="/recall.mp3"></audio>
