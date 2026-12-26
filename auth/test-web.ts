@@ -33,7 +33,7 @@ try {
   page.setDefaultTimeout(10_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.name))
-  const headers = Object.fromEntries(readFileSync('site/_headers','utf8').trim().split('\n').slice(1)
+  const headers = Object.fromEntries(readFileSync('site/_headers','utf8').split('\n/')[0].split('\n').slice(1)
     .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
   let logins = 0
   let creates = 0
@@ -48,7 +48,7 @@ try {
   await page.route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
-      if (url.pathname === '/app.js') return route.fulfill({contentType:'text/javascript', body: script.outputFiles[0].text, headers})
+      if (url.pathname.endsWith('-app.js')) return route.fulfill({contentType:'text/javascript', body: script.outputFiles[0].text, headers})
       return route.fulfill({path: resolve('site', url.pathname.slice(1) || 'index.html'), headers})
     }
     if (url.origin === auth && url.pathname === '/oauth/authorize') {

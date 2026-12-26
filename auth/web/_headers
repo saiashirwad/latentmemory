@@ -5,4 +5,11 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
+/
   Cache-Control: no-cache
+/privacy
+  Cache-Control: no-cache
+/client-metadata.json
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

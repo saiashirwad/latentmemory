@@ -7,6 +7,7 @@ import {webClient} from './clients.ts'
 const metadata = await fetch(webClient.client_id, {redirect: 'error', signal: AbortSignal.timeout(15_000)})
 assert.equal(metadata.status, 200)
 assert.match(metadata.headers.get('content-type') ?? '', /^application\/json\b/)
+assert.match(metadata.headers.get('cache-control') ?? '', /no-cache/)
 assert.deepEqual(await metadata.json(), webClient)
 
 const privacy = await fetch(webClient.policy_uri, {redirect: 'error', signal: AbortSignal.timeout(15_000)})
@@ -20,6 +21,19 @@ try {
       const response = await page.goto(webClient.client_uri)
       assert.equal(response?.status(), 200)
       assert.match(response.headers()['content-security-policy'] ?? '', /script-src 'self'/)
+      assert.match(response.headers()['cache-control'] ?? '', /no-cache/)
+      if (!custom) {
+        const assets = await page.evaluate(() => performance.getEntriesByType('resource')
+          .map(entry => new URL(entry.name)).filter(url => url.pathname.startsWith('/assets/')).map(url => url.href))
+        for (const name of ['app.js', 'site.css', 'outfit.ttf', 'lagoon.svg']) {
+          const path = assets.find(a => a.endsWith('-' + name))
+          assert.ok(path, 'Missing ' + name)
+          const result = await page.request.head(path)
+          assert.equal(result.status(), 200)
+          assert.match(result.headers()['cache-control'] ?? '', /immutable/)
+        }
+        console.log('PASS  Versioned assets with long-lived caching')
+      }
       await page.locator('#help').click()
       await page.getByText('Connect your account').waitFor()
       await page.getByRole('button', {name: 'Close'}).click()
