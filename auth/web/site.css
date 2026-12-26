@@ -126,9 +126,10 @@ nav {gap:clamp(14px,2.2vw,36px)}
 #logout {font-size:16px;color:var(--dim);min-height:44px}
 #identity {max-width:65%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #identity:empty {display:none}
-.studying main {width:min(49vw,685px);margin-left:clamp(44px,8vw,195px);padding:18px 0 22px}
-.studying .landscape {
-  background:linear-gradient(90deg,#02272cf5 8%,#02272be6 28%,#02272b9c 52%,transparent 72%),url('/lagoon.svg') 72% 52%/cover no-repeat;
+.studying main {width:min(76vw,720px);margin:auto;padding:18px 0 22px}
+@media(min-width:761px) {
+  .studying {background:#002f34}
+  .studying .landscape {display:none}
 }
 #walk svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
 .topic-row {gap:12px;justify-content:space-between;margin-bottom:18px}
@@ -164,9 +165,6 @@ nav {gap:clamp(14px,2.2vw,36px)}
 @media(hover:hover) {
   .round:enabled:hover,#refresh:enabled:hover {background:#d9fff523}
   #questions button:hover,#logout:hover {color:var(--mint)}
-}
-@media(max-width:960px) {
-  .studying main{width:56vw;margin-left:var(--edge)}
 }
 @media(max-width:760px) {
   .studying .landscape {height:100%;background:linear-gradient(0deg,var(--deep) 30%,#03292ed6 70%,#03292e91),url('/lagoon.svg') 74% 10%/cover no-repeat}
