@@ -4,10 +4,28 @@ import Observation
 
 extension Card {
     static let samples: [Card] = [
-        ("pin", "What does Pin protect in Rust, and when would moving a value break something?"),
-        ("drop", "When does Rust call Drop? Walk through an example with two resources."),
-        ("borrow", "How would you explain borrowing to someone who has only used a garbage collector?")
-    ].map { Card(id: "demo-" + $0.0, notebook: "Rust", prompt: $0.1, createdAt: "") }
+        demo("pin", "Rust", "What does Pin protect in Rust, and when would moving a value break something?"),
+        demo("drop", "Rust", "When does Rust call Drop? Walk through an example with two resources."),
+        demo("borrow", "Rust", "How would you explain borrowing to someone who has only used a garbage collector?"),
+
+        demo("seat", "System design", "Two people tap the last seat at once. Who gets it?",
+             reason: "Walk me through both requests. At what exact step does one of them lose?"),
+        demo("payment", "System design", "The bank took the money. Your server timed out. What happens when the buyer tries again?",
+             reason: "The buyer has switched phones. How would you tell a retry from a second purchase?"),
+        demo("gate", "System design", "Two gates scan copies of the same ticket while the venue is offline. What can you still guarantee?",
+             reason: "People are waiting outside. Which risk would you accept, and what would you tell the staff?"),
+
+        demo("interrupt", "Thinking aloud", "When should your agent interrupt you instead of saving a question for your walk?",
+             reason: "Think of the last time an agent broke your concentration. What could it safely have done on its own?"),
+        demo("maybe", "Thinking aloud", "You floated three ideas on a walk. How should your agent know which one to build?",
+             reason: "What would you say differently if you were still exploring?"),
+        demo("return", "Thinking aloud", "What’s one idea you keep meaning to come back to?",
+             reason: "What would you want to find on your desk tomorrow to make it easy to pick up again?")
+    ]
+
+    private static func demo(_ id: String, _ notebook: String, _ prompt: String, reason: String? = nil) -> Card {
+        Card(id: "demo-" + id, notebook: notebook, prompt: prompt, createdAt: "", reason: reason)
+    }
 
     var sample: Bool { id.hasPrefix("demo-") }
 }
@@ -17,7 +35,7 @@ struct Shelf: Hashable, Identifiable {
     let sample: Bool
     let threadID: String?
     var id: Self { self }
-    var label: String { sample ? "Rust · Demo" : name }
+    var label: String { sample ? name + " · Demo" : name }
     init(_ card: Card) { name = card.notebook; sample = card.sample; threadID = card.threadId }
 }
 

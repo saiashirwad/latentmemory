@@ -45,6 +45,30 @@ final class DeviceTests: XCTestCase {
     }
 
     @MainActor
+    func testDemoWalksAreSeparateAndStayLocal() throws {
+        let store = WalkStore(demoCards: Card.samples, directory: directory)
+        let walk = Walk(store: store)
+        XCTAssertEqual(Set(Card.samples.map(\.id)).count, Card.samples.count)
+        for name in ["System design", "Thinking aloud"] {
+            let first = try XCTUnwrap(walk.available.first { $0.notebook == name })
+            walk.begin(Shelf(first))
+            XCTAssertEqual(walk.shelf.label, name + " · Demo")
+            XCTAssertEqual(walk.queue.count, 3)
+            XCTAssertTrue(walk.queue.allSatisfy { $0.sample && $0.notebook == name && $0.reason != nil })
+            for card in walk.queue {
+                walk.edit("Thinking through " + card.id)
+                walk.advance(saving: true)
+            }
+            walk.finish()
+            XCTAssertEqual(walk.answers.count, 3)
+            XCTAssertTrue(walk.held.isEmpty)
+        }
+        let reopened = WalkStore(demoCards: Card.samples, directory: directory)
+        XCTAssertEqual(reopened.attempts.count, 6)
+        XCTAssertEqual(reopened.pendingCount, 0)
+    }
+
+    @MainActor
     func testRecordedFileThroughHex() async throws {
         let store = WalkStore(demoCards: Card.samples, directory: directory)
         #if targetEnvironment(simulator)
