@@ -2,6 +2,30 @@ import XCTest
 
 final class WalkTests: XCTestCase {
     @MainActor
+    func testBrowseDemoTopics() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WALK_TEST"] = UUID().uuidString
+        app.launch()
+        app.buttons["shelves"].tap()
+        let topic = app.buttons["Databases · Demo"]
+        XCTAssertTrue(topic.waitForExistence(timeout: 5))
+        let prompt = "Why might a database ignore an index you built for this exact query?"
+        XCTAssertFalse(app.buttons[prompt].exists)
+        topic.tap()
+        XCTAssertTrue(app.buttons[prompt].waitForExistence(timeout: 5))
+        app.buttons[prompt].tap()
+        XCTAssertTrue(app.staticTexts[prompt].waitForExistence(timeout: 5))
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.buttons["Start another walk"].waitForExistence(timeout: 5))
+        app.buttons["shelves"].tap()
+        app.buttons["Start AT Protocol · Demo walk"].tap()
+        XCTAssertTrue(app.staticTexts["I changed my Bluesky handle. How does my phone know those old answers are still mine?"].waitForExistence(timeout: 5))
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.staticTexts["If I move to a new PDS, how does an app find me again?"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testResumeAfterTermination() {
         continueAfterFailure = false
         let app = XCUIApplication()

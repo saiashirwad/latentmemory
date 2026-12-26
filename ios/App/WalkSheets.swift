@@ -52,6 +52,7 @@ struct QuestionList: View {
     @ObservedObject var store: WalkStore
     @Binding var sheet: Panel?
     @Binding var preparing: Bool
+    @State private var expandedDemos = Set<Shelf>()
 
     var body: some View {
         let grouped = Dictionary(grouping: walk.available, by: Shelf.init)
@@ -61,16 +62,40 @@ struct QuestionList: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(grouped.keys.sorted(by: Shelf.ordered)) { shelf in
                         let disabled = walk.hasDraft || (!walk.held.isEmpty && shelf.sample != walk.shelf.sample)
+                        let cards = grouped[shelf] ?? []
+                        let expanded = !shelf.sample || expandedDemos.contains(shelf)
                         HStack {
-                            Text(walk.source(shelf)).font(.outfit(16, 540)).foregroundStyle(Color.mist)
-                            Spacer()
-                            if walk.held.isEmpty, (grouped[shelf]?.count ?? 0) > 1 {
+                            if shelf.sample {
+                                Button {
+                                    if expanded { expandedDemos.remove(shelf) }
+                                    else { expandedDemos.insert(shelf) }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                            .font(.caption).frame(width: 12)
+                                        Text(shelf.label).multilineTextAlignment(.leading)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .foregroundStyle(Color.paper)
+                                .accessibilityLabel(shelf.label)
+                                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                            } else {
+                                Text(walk.source(shelf)).foregroundStyle(Color.mist)
+                                Spacer()
+                            }
+                            if walk.held.isEmpty, shelf.sample || cards.count > 1 {
                                 Button("Start walk") { walk.begin(shelf); sheet = nil }
                                     .foregroundStyle(Color.mintLeaf).frame(minHeight: 44)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .accessibilityLabel("Start " + walk.source(shelf) + " walk")
                                     .disabled(disabled)
                             }
-                        }.padding(.top, 14)
-                        ForEach(grouped[shelf] ?? []) { card in
+                        }
+                        .font(.outfit(16, 540))
+                        .padding(.top, shelf.sample ? 2 : 14)
+                        ForEach(expanded ? cards : []) { card in
                             Button {
                                 walk.choose(card)
                                 sheet = nil

@@ -123,7 +123,10 @@ final class Walk {
     func choose(_ item: Card) {
         guard !inProgress, !hasDraft, available.contains(item),
               held.isEmpty || shelf.sample == item.sample else { return }
-        let continuing = !held.isEmpty || (card != nil && shelf.sample == item.sample)
+        // Picking a single demo from another topic should not append the
+        // previous topic’s queue. Keep a walk together once it has answers.
+        let sameQueue = item.sample ? shelf == Shelf(item) : !shelf.sample
+        let continuing = !held.isEmpty || (card != nil && sameQueue)
         let rest = continuing ? queue.filter { $0.id != item.id } : []
         select([item] + rest, sessionID: continuing ? session : UUID().uuidString, selection: Shelf(item))
     }
