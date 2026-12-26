@@ -24,8 +24,11 @@ try {
       start({
         clientMetadata: atprotoLoopbackClientMetadata('http://localhost?' + new URLSearchParams({scope, redirect_uri: location.origin + '/'})),
         allowHttp: true, plcDirectoryUrl: ${JSON.stringify(plcDirectoryUrl)},
-        handleResolver: {resolve: async () => ${JSON.stringify(did)}},
-      }, scope, ${JSON.stringify(did)})
+        handleResolver: {resolve: async name => {
+          if (name !== 'walker.test') throw new Error('Unknown handle')
+          return ${JSON.stringify(did)}
+        }},
+      }, scope)
     `},
     bundle: true, platform: 'browser', format: 'esm', write: false,
   })
@@ -222,7 +225,16 @@ try {
     await phone.getByText(/pop the job inside a little block/).waitFor()
     await demo.getByRole('button', {name: 'Replay walk'}).waitFor()
     await phone.getByText(firstPrompt).waitFor()
-    await click('bluesky')
+    const handle = page.getByRole('textbox', {name: 'AT Protocol handle'})
+    await handle.fill('walker')
+    await click('sign-in')
+    assert.equal(await handle.evaluate(el => (el as HTMLInputElement).validity.customError), true)
+    await handle.fill('missing.test')
+    await click('sign-in')
+    await page.getByText(/Couldn’t reach your provider/).waitFor()
+    assert.equal(logins, 0)
+    await handle.fill('@Walker.Test')
+    await handle.press('Enter')
     assert.equal(await heading(), 'Set up your Space')
     assert.equal(page.url(), origin + '/')
     assert.equal(creates, 0)
@@ -410,14 +422,15 @@ try {
     waiting.resolve()
     await ready()
     await click('logout')
-    await page.locator('#bluesky:enabled').waitFor()
+    await page.locator('#sign-in:enabled').waitFor()
     assert.ok(await page.evaluate(key => localStorage.getItem(key), foreign))
     await page.evaluate(key => localStorage.removeItem(key), foreign)
     assert.equal(await localQuestions(), '')
     // Restore an actual grant from the read-only website using the new client.
     await page.evaluate(() => sessionStorage.setItem('test:readOnly', 'true'))
     await page.reload()
-    await click('bluesky')
+    await page.fill('#account-handle', 'walker.test')
+    await click('sign-in')
     await ready()
     await page.evaluate(() => sessionStorage.removeItem('test:readOnly'))
     await page.reload()
@@ -435,12 +448,12 @@ try {
     assert.equal(await page.locator('#finish').textContent(), 'Finish walk')
     page.once('dialog', dialog => dialog.accept())
     await click('logout')
-    await page.locator('#bluesky:enabled').waitFor()
+    await page.locator('#sign-in:enabled').waitFor()
     assert.equal(await localQuestions(), '')
     assert.deepEqual(await walks(), [])
     assert.ok(!await page.evaluate(() => Object.keys(sessionStorage).some(k => k.startsWith('lm:walk:'))))
     await page.reload()
-    await page.locator('#bluesky:enabled').waitFor()
+    await page.locator('#sign-in:enabled').waitFor()
     await page.goto(origin + '/#state=bogus&code=bogus')
     await page.reload()
     await page.getByText(/Couldn’t finish sign-in/).waitFor()

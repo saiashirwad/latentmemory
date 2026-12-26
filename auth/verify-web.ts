@@ -34,12 +34,13 @@ try {
         }
         console.log('PASS  Versioned assets with long-lived caching')
       }
+      await page.fill('#account-handle', 'bsky.app')
       const [screen] = await Promise.all([
         page.waitForResponse(response => {
           const url = new URL(response.url())
           return url.origin === 'https://bsky.social' && url.pathname === '/oauth/authorize'
         }),
-        page.locator('#bluesky').click(),
+        page.locator('#sign-in').click(),
       ])
       const url = new URL(screen.url())
       assert.equal(url.searchParams.get('client_id'), webClient.client_id)

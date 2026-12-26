@@ -1,4 +1,5 @@
 import {BrowserOAuthClient, type BrowserOAuthClientOptions, type OAuthSession} from '@atproto/oauth-client-browser'
+import {isValidHandle} from '@atproto/syntax'
 import {library, SpaceError} from '../space.ts'
 import {storageFor} from './cache.ts'
 import {openWalk} from './walk.ts'
@@ -57,7 +58,7 @@ function explain(cause: unknown) {
   return 'We couldn’t reach your Space. Check your connection and try again.'
 }
 
-export async function start(options: BrowserOAuthClientOptions, scope: string, signInProvider = 'https://bsky.social') {
+export async function start(options: BrowserOAuthClientOptions, scope: string) {
   get('help').onclick = () => details(true)
   dialog.onclose = () => list.replaceChildren()
   window.addEventListener('pageshow', event => {
@@ -84,14 +85,28 @@ export async function start(options: BrowserOAuthClientOptions, scope: string, s
     return
   }
 
-  get('bluesky').onclick = async () => {
-    show('loading', 'Opening Bluesky…')
+  const input = get('account-handle') as HTMLInputElement
+  input.oninput = () => {
+    input.setCustomValidity('')
+    error.textContent = ''
+  }
+  get('handle').onsubmit = async event => {
+    event.preventDefault()
+    const handle = input.value.trim().replace(/^@/, '').toLowerCase()
+    if (!isValidHandle(handle)) {
+      input.setCustomValidity('Enter your complete handle, such as you.bsky.social.')
+      input.reportValidity()
+      return
+    }
+    input.value = handle
+    show('loading', 'Opening your provider…')
     try {
-      await client.signInRedirect(signInProvider, {
-        signal: AbortSignal.timeout(25_000), scope, state: 'bluesky',
+      await client.signInRedirect(handle, {
+        signal: AbortSignal.timeout(25_000), scope, state: 'handle',
       })
     } catch {
-      welcome('Couldn’t open Bluesky. Check your connection and try again.')
+      welcome('Couldn’t reach your provider. Check your handle and try again.')
+      input.focus()
     }
   }
   get('logout').onclick = async () => {
@@ -137,7 +152,7 @@ export async function start(options: BrowserOAuthClientOptions, scope: string, s
     const result = await client.init(false)
     if (!result) return
     const account = result.session
-    if (params && result.state !== 'bluesky' && result.state !== account.did) {
+    if (params && result.state !== 'handle' && result.state !== account.did) {
       await client.revoke(account.did)
       welcome('That account didn’t match. Please sign in again.')
       return
@@ -155,6 +170,6 @@ export async function start(options: BrowserOAuthClientOptions, scope: string, s
     welcome(params?.get('error') === 'access_denied' ? 'Sign-in canceled.' :
       params ? 'Couldn’t finish sign-in. Start again in this browser.' : 'Couldn’t restore your session. Please sign in again.')
   } finally {
-    get('bluesky').removeAttribute('disabled')
+    get('sign-in').removeAttribute('disabled')
   }
 }

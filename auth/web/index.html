@@ -38,8 +38,15 @@
 <img hidden id="finger" alt="" src="/tap.webp"></div></div>
 <div class="shade"></div>
       </div>
-      <h1>Take a question<br><em>for a walk.</em></h1>
-      <button id="bluesky" disabled>Sign in with Bluesky</button>
+      <h1>Think out loud.</h1>
+      <form id="handle">
+        <span aria-hidden="true">@</span>
+        <input id="account-handle" aria-label="AT Protocol handle" required maxlength="254"
+          spellcheck="false" autocapitalize="off" autocomplete="username" placeholder="you.bsky.social">
+        <button id="sign-in" type="submit" disabled>Sign in
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
+      </form>
       <div id="demo-caption" role="status"></div>
       <audio preload="none" src="/recall.mp3"></audio>
     </section>

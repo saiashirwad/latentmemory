@@ -56,20 +56,52 @@ body:has(#welcome:not([hidden])) {
       linear-gradient(#00191e60, transparent 20%, transparent 83%, #00191e66);
   }
   h1 {
-    font-size: clamp(44px, min(6.1vw, 10vh), 108px);
+    font-size: clamp(36px, 4.65vw, 78px);
+    font-weight: 460;
+    letter-spacing: -.045em;
+    line-height: 1.08;
   }
-  #bluesky {
+  #handle {
+    margin-top: 24px;
+    display: flex;
+    width: min(100%, 355px);
+    gap: 7px;
+    align-items: center;
+    border-bottom: 1px solid #efffdb8c;
+    padding-block: 4px;
+    &:focus-within { border-color: var(--mint); }
+    span { font-size: 19px; color: #edf8efac; }
+    input {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 0;
+      color: white;
+      font: 400 18px/1.3 Outfit, sans-serif;
+      background: none;
+      border: 0;
+      outline: none;
+      &::placeholder { color: #edf8efac; }
+    }
+  }
+  #sign-in {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
     min-height: 44px;
-    margin-top: clamp(14px, 3vh, 32px);
-    font-size: clamp(18px, 1.45vw, 23px);
-    font-weight: 500;
+    font-size: 18px;
+    font-weight: 480;
+    letter-spacing: -.01em;
     color: var(--mint);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.28em;
-  }
-  #bluesky:hover {
-    color: var(--paper);
+    &:hover { color: var(--paper); }
+    svg {
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.7;
+      width: 1.15em;
+      height: 1.15em;
+    }
   }
   #demo-caption {
     position: absolute;
@@ -177,9 +209,6 @@ body:has(#welcome:not([hidden])) {
   #welcome .portrait {
     translate: calc((100vw - 125svh) * 0.48) 0;
   }
-  #welcome h1 {
-    font-size: 5.7vw;
-  }
 }
 @media (aspect-ratio < 1/1), (max-width: 760px) and (orientation: portrait) {
   body:has(#welcome:not([hidden])) {
@@ -203,9 +232,8 @@ body:has(#welcome:not([hidden])) {
     h1 {
       font-size: min(10vw, 55px);
     }
-    #bluesky {
-      align-self: flex-start;
-      margin-top: 8px;
+    #handle {
+      margin-top: 12px;
     }
     #demo-caption {
       order: 3;
