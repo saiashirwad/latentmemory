@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit --strict --target esnext --module nodenext --types node --skipLibCheck --allowImportingTsExtensions alchemy.run.ts build.ts build-web.ts web/main.ts test-web.ts",
+    "check": "tsc --noEmit --strict --target esnext --module nodenext --types node --skipLibCheck --allowImportingTsExtensions alchemy.run.ts build.ts build-web.ts web/main.ts test-web.ts verify-web.ts",
     "plan": "alchemy plan --stage prod",
     "deploy": "alchemy deploy --stage prod",
     "build:web": "node build-web.ts",

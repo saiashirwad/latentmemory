@@ -10,6 +10,8 @@ The iPhone and your agent sign in independently to the same AT Protocol account.
 
 ## Try it
 
+[Sign in on the web](https://latentmemory.app/) with Bluesky or your AT Protocol handle. You can check your Space and view your questions. If your provider supports Spaces and you don’t have one yet, choose **Create my Space**. Use the same account on your iPhone and Mac. Each client keeps its own sign-in.
+
 Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CLI installs its pinned Node dependencies on first use. Sign in to Xcode, connect an unlocked iPhone with Developer Mode enabled, and run these commands in this checkout. Substitute your handle.
 
 ```sh
@@ -58,11 +60,23 @@ LM_AT_DISCOVERY=1 node tests/simulator.mjs <simulator-UDID>
 
 The simulator suite uses Apple speech on the same Mac because simulator speech formats differ. It runs an isolated speech helper. The iPhone uses its own speech model. For an interactive test, `scripts/run-simulator.sh <simulator-UDID>` starts a temporary speech helper on loopback for one hour. The helper never receives AT tokens.
 
-## Public sign-in details
+## Website and sign-in
 
-Bluesky reads the [iPhone](https://auth.latentmemory.app/ios.json) and [Mac](https://auth.latentmemory.app/mac.json) registrations. Each callback goes to a temporary listener on the device that started sign-in. The Cloudflare deployment serves two public files. It receives no sign-in codes, tokens, questions or answers. Disposable tests use the [localhost development exception](https://atproto.com/specs/oauth).
+Cloudflare serves the [website](https://latentmemory.app/), the [web registration](https://latentmemory.app/client-metadata.json), and the [iPhone](https://auth.latentmemory.app/ios.json) and [Mac](https://auth.latentmemory.app/mac.json) registrations. The native apps receive their callbacks on the device. The web client reads the OAuth callback from the URL fragment, keeps its session in browser storage and contacts the account host directly. [Privacy](https://latentmemory.app/privacy)
 
-Run `node mac/verify-auth.ts` to compare the published files with the checkout and check that Bluesky accepts both authorization requests. It stops before consent. Only maintainers updating the registrations need to deploy anything. From the `auth` directory, run `npm ci`, `npm run check`, `npm run plan` and `npm run deploy` with the Cloudflare profile for latentmemory.app. The Alchemy stack manages only the auth subdomain.
+The website can create the personal Space on request and read the app collection. It has no permission to write or delete entries. **View questions** fetches the collection, which can include transcripts, and displays study prompts and open questions. The site verifies the Space owner and personal policy first.
+
+Maintainers can run the browser test with Chrome, Node 26 and the Mac and disposable PDS dependencies installed as above. It uses an isolated account on loopback. Only the last two checks use the live registrations. They stop at sign-in, before consent.
+
+```sh
+npm ci --prefix auth
+npm run check --prefix auth
+npm test --prefix auth
+node auth/verify-web.ts
+node mac/verify-auth.ts
+```
+
+To publish, run `npm run plan` and `npm run deploy` from `auth/` with the Cloudflare profile for latentmemory.app. Alchemy manages the static site, its apex route and HTTPS redirect, and the native metadata subdomain. The apex route takes precedence over the previous landing page and leaves the API subdomain alone.
 
 ## Current limits
 
