@@ -104,8 +104,7 @@ final class WalkStore: ObservableObject {
     private func load(_ db: Ledger, _ origin: String) throws {
         let library: [Card] = try db.run("SELECT json FROM cards WHERE server=? ORDER BY rowid", origin).map(decode)
         let history: [Attempt] = try db.run("SELECT json FROM attempts WHERE server IN ('',?) ORDER BY rowid", origin).map(decode)
-        // Preserve the original outbox values (0 = final, 1 = queued).
-        // 2 means editable on this phone until the whole walk is released.
+        // 0 = final, 1 = queued for sync, 2 = editable until End walk.
         let queue = try db.run("SELECT id FROM attempts WHERE server=? AND server<>'' AND pending=1", origin)
         let unreleased = try db.run("SELECT id FROM attempts WHERE server IN ('',?) AND pending=2", origin)
         func restore(_ data: String) throws -> Draft {
@@ -113,20 +112,11 @@ final class WalkStore: ObservableObject {
             item.rebase(in: directory)
             return item
         }
-        var current = try db.run("SELECT json FROM drafts WHERE server=?", origin).first.map(restore)
+        let current = try db.run("SELECT json FROM drafts WHERE server=?", origin).first.map(restore)
         let clips = try db.run("SELECT json FROM recordings WHERE server IN ('',?) ORDER BY rowid", origin).map(restore)
         let chosen = try db.run("SELECT value FROM settings WHERE key=?", "notebooks:" + origin).first
         let names: [String] = try chosen.map(decode) ?? library.map(\.notebook)
         let timestamp = try db.run("SELECT value FROM settings WHERE key=?", "sync:" + origin).first
-        // Earlier versions released every answer immediately, even if the
-        // walk had more questions. Keep the active draft, start a new batch.
-        if let cursor = current, unreleased.isEmpty,
-           history.contains(where: { $0.sessionId == cursor.sessionId }) {
-            var migrated = cursor
-            migrated.sessionId = UUID().uuidString
-            try db.run("UPDATE drafts SET json=? WHERE server=?", json(migrated), origin)
-            current = migrated
-        }
         if origin != server {
             try db.run("INSERT OR REPLACE INTO settings VALUES ('server',?)", origin)
         }
@@ -220,11 +210,6 @@ final class WalkStore: ObservableObject {
         draft = resumed
     }
 
-    @discardableResult
-    func submit(_ answer: Draft) throws -> Attempt {
-        try saveAnswer(answer, next: nil, hold: false)
-    }
-
     /// Move the answer and advance the walk in the same commit. Neither
     /// background sync nor an explicit sync can see it in the outbox yet.
     @discardableResult
@@ -232,7 +217,7 @@ final class WalkStore: ObservableObject {
         guard !attempts.contains(where: {
             $0.sessionId == answer.sessionId && (!staged.contains($0.id) || $0.cardId == answer.cardId)
         }) else { throw WalkError("Start a new walk to answer this question again.") }
-        return try saveAnswer(answer, next: next, hold: true)
+        return try saveAnswer(answer, next: next)
     }
 
     private func encodeAnswer(_ attempt: Attempt) throws -> String {
@@ -245,7 +230,7 @@ final class WalkStore: ObservableObject {
         return data
     }
 
-    private func saveAnswer(_ answer: Draft, next: Draft?, hold: Bool) throws -> Attempt {
+    private func saveAnswer(_ answer: Draft, next: Draft?) throws -> Attempt {
         let db = try database()
         guard answer.clips == (draft?.clips ?? []), next?.clips.isEmpty != false else {
             throw WalkError("The recording changed. Open the current draft before saving.")
@@ -253,7 +238,7 @@ final class WalkStore: ObservableObject {
         guard answer.recordingURL == nil || answer.transcribed else {
             throw WalkError("Transcribe or discard the recording before saving.")
         }
-        guard held.allSatisfy({ hold && $0.sessionId == answer.sessionId }),
+        guard held.allSatisfy({ $0.sessionId == answer.sessionId }),
               next == nil || next?.sessionId == answer.sessionId else { throw WalkError("End this walk first.") }
         guard cards.contains(where: { $0.id == answer.cardId }),
               draft == nil || (draft?.cardId == answer.cardId && draft?.sessionId == answer.sessionId)
@@ -263,14 +248,12 @@ final class WalkStore: ObservableObject {
                               transcript: answer.text, createdAt: answer.recordedAt ?? Date.now.ISO8601Format())
         let data = try encodeAnswer(attempt)
         let demo = demoCards.contains(where: { $0.id == answer.cardId })
-        let state = hold ? "2" : (demo ? "0" : "1")
         try db.transaction {
-            try db.run("INSERT INTO attempts VALUES (?,?,?,?)", demo ? "" : server, attempt.id, data, state)
+            try db.run("INSERT INTO attempts VALUES (?,?,?,2)", demo ? "" : server, attempt.id, data)
             try writeDraft(next, to: db)
         }
         attempts.append(attempt)
-        if hold { staged.insert(attempt.id) }
-        else if !demo { pending.insert(attempt.id); uploadProblem = nil }
+        staged.insert(attempt.id)
         replaceDraft(next)
         return attempt
     }
