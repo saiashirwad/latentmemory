@@ -25,6 +25,12 @@ Use a Mac with Node 26, npm, Blood 0.0.19 and Xcode with iOS 26 or later. The CL
 
 Your account host can read the synced text. A personal Space keeps it off the public feed. Audio, unfinished answers and demo data stay on the iPhone. Offline text and cached history stay on the device across sign-out. Reconnecting the same account makes them available again.
 
+## Study on a walk
+
+Tap **Hint** for a nudge. Once you’ve spoken or typed an answer, tap **Reference answer** to compare it. You can also reopen it in **Answer history**. Open-ended prompts can leave both fields out.
+
+The app renders Markdown and supported Mermaid diagrams offline. It shows unsupported diagrams as code and keeps links and images as text. Your reply stays plain text. Xcode bundles the renderer and its licenses from the pinned packages in `renderer/` on the first build.
+
 ## Status and exit
 
 - `./lm status` verifies the personal policy and account. After an intentional deletion, `./lm setup` explicitly recreates an empty Space. Routine sync never does.

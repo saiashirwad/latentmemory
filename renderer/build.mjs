@@ -1,6 +1,6 @@
 import {build} from 'esbuild'
 import {createHash} from 'node:crypto'
-import {readFileSync, writeFileSync} from 'node:fs'
+import {readdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 
 const output = resolve(process.argv[2])
@@ -23,3 +23,14 @@ writeFileSync(output, [
   readFileSync('study.css', 'utf8'),
   '</style></head><body><main dir="auto"></main><script>' + script + '</script></body></html>',
 ].join('\n'))
+
+// Ship the licenses and package source URLs with the offline copy.
+const {packages} = JSON.parse(readFileSync('package-lock.json', 'utf8'))
+const notices = Object.entries(packages).flatMap(([path, pkg]) => {
+  if (!path || pkg.dev || path.includes('/@types/')) return []
+  const name = path.split('node_modules/').at(-1)
+  const file = readdirSync(path).find(file => /^license(?:-MIT)?(?:\.(?:txt|md))?$/i.test(file))
+  if (!file) throw new Error('Missing dependency notice for ' + name)
+  return [name + ' ' + pkg.version + '\n' + pkg.resolved + '\n\n' + readFileSync(path + '/' + file, 'utf8')]
+})
+writeFileSync(resolve(output, '../StudyNotices.txt'), notices.join('\n\n'))
