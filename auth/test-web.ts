@@ -19,7 +19,8 @@ try {
     stdin: {resolveDir: process.cwd(), contents: `
       import {start} from './web/app.ts'
       import {atprotoLoopbackClientMetadata} from '@atproto/oauth-client-browser'
-      const scope = ${JSON.stringify(webClient.scope)}
+      const fullScope = ${JSON.stringify(webClient.scope)}
+      const scope = sessionStorage.getItem('test:readOnly') ? fullScope.replace('&action=create', '') : fullScope
       start({
         clientMetadata: atprotoLoopbackClientMetadata('http://localhost?' + new URLSearchParams({scope, redirect_uri: location.origin + '/'})),
         allowHttp: true, plcDirectoryUrl: ${JSON.stringify(plcDirectoryUrl)},
@@ -36,6 +37,14 @@ try {
     .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
   let logins = 0
   let creates = 0
+  let pages = 0
+  let checks = 0
+  let writes = 0
+  let lostReply = false
+  let hold: Promise<void> | undefined
+  let denied = false
+  let offline = false
+  let changed = false
   await page.route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
@@ -56,16 +65,43 @@ try {
     }
     if (url.origin === auth) {
       if (url.pathname.endsWith('createSpace') && route.request().method() === 'POST') ++creates
+      if (url.pathname.endsWith('getSpace') && denied) {
+        return route.fulfill({json: {space: 'unexpected', policy: {}}, headers: {'access-control-allow-origin':'*'}})
+      }
+      if (url.pathname.endsWith('listRecords')) {
+        if (offline) return route.abort('failed')
+        if (url.searchParams.get('excludeValues') === 'true') checks++
+        else pages++
+        await hold
+      }
       // The issuer advertises localhost but the disposable PDS only binds IPv4.
       const response = await route.fetch({
         url: service + url.pathname + url.search,
         headers: {...route.request().headers(), host: url.host}, maxRedirects: 0,
       })
+      if (changed && url.pathname.endsWith('listRecords') && response.ok()) {
+        const data = await response.json()
+        for (const record of data.records) if (record.rkey.startsWith('cards-')) record.cid = 'new-revision'
+        return route.fulfill({response, json: data})
+      }
+      if (url.pathname.endsWith('createRecord') && route.request().method() === 'POST') {
+        writes++
+        if (lostReply && response.ok()) {
+          lostReply = false
+          return route.abort('failed')
+        }
+      }
       return route.fulfill({response})
     }
     throw new Error('Unexpected origin ' + url.origin)
   })
   const click = (id: string) => page.locator('#'+id).click()
+  const cli = (...args: string[]) => JSON.parse(execFileSync('../lm', args, {
+    env: {...process.env, LM_AT_FIXTURE: pds.file}, encoding: 'utf8',
+  }))
+  const ready = () => page.locator('#refresh:enabled').waitFor()
+  const localQuestions = () => page.evaluate(() => Object.entries(localStorage)
+    .filter(([key]) => key.startsWith('lm:questions:')).map(([,value]) => value).join(''))
   const heading = async () => {
     await page.locator('#heading').waitFor()
     return page.locator('#heading').innerText()
@@ -82,26 +118,179 @@ try {
     assert.equal(page.url(), origin + '/')
     assert.equal(creates, 0)
     await click('action')
-    await page.getByText('Space connected').waitFor()
+    await page.getByText('No questions yet').waitFor()
     assert.equal(creates, 1)
-    await click('action')
-    await page.getByText(/No questions yet/).waitFor()
-    await page.keyboard.press('Escape')
-    const prompt = 'Is <strong> markup shown literally?'
-    execFileSync('../lm', ['add', '--prompt', prompt, '--notebook', 'Web test', '--context', 'private test criteria'], {
-      env: {...process.env, LM_AT_FIXTURE: pds.file},
-    })
+    const prompt = 'Why does the Moon seem to follow you when you walk?'
+    cli('add', '--prompt', prompt, '--notebook', 'Everyday puzzles', '--context', 'private test criteria')
     await page.reload()
-    assert.equal(await heading(), 'Space connected')
+    await page.getByText(prompt, {exact: true}).waitFor()
+    await ready()
     assert.equal(logins, 1)
     assert.equal(creates, 1)
-    await click('action')
-    await page.getByText(prompt, {exact:true}).waitFor()
-    assert.equal(await page.locator('#questions strong').count(), 0)
+    assert.ok((await localQuestions()).includes(prompt))
+    assert.ok(!(await localQuestions()).includes('private test criteria'))
     assert.ok(!(await page.locator('body').innerText()).includes('private test criteria'))
-    await page.keyboard.press('Escape')
+    const other = 'Is <strong> markup shown literally?'
+    cli('ask', '--thread-id', 'web', '--prompt', other, '--notebook', 'Web test', '--quote', 'Original context', '--reason', 'Walk test')
+    const stalled = Promise.withResolvers<void>()
+    hold = stalled.promise
+    const before = pages
+    await page.reload()
+    await page.getByText(prompt, {exact: true}).waitFor({timeout: 2000})
+    assert.equal(pages, before)
+    const answer = 'My first thought…'
+    await page.fill('#reply', answer)
+    const position = () => page.locator('#reply').evaluate((field: HTMLTextAreaElement) => field.selectionStart)
+    await page.locator('#reply').evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(2, 2))
+    hold = undefined
+    stalled.resolve()
+    await ready()
+    assert.equal(pages, before + 1)
+    assert.equal(await position(), 2)
+    assert.equal(await page.inputValue('#reply'), answer)
+    assert.equal(writes, 0)
+    if (process.env.LM_TEST_SHOTS) {
+      for (const [width,height] of [[1360,830],[390,844],[320,568]]) {
+        await page.setViewportSize({width,height})
+        await page.screenshot({path: resolve(process.env.LM_TEST_SHOTS, width + '.png'), fullPage:true})
+      }
+      await page.setViewportSize({width: 1360, height: 830})
+    }
+    const checked = checks
+    await click('refresh')
+    await ready()
+    assert.equal(checks, checked + 1)
+    assert.equal(pages, before + 1)
+    await page.reload()
+    await ready()
+    assert.equal(await page.inputValue('#reply'), answer)
+    await click('browse')
+    await page.getByText(other, {exact:true}).click()
+    assert.equal(await page.locator('#prompt strong').count(), 0)
+    await page.locator('#background summary').click()
+    await page.getByText('Original context').waitFor()
+    const longReply = 'I would begin by asking what changes if we are wrong.\n'.repeat(100)
+    await page.fill('#reply',longReply)
+    await click('previous')
+    assert.equal(await page.inputValue('#reply'), answer)
+    await click('next')
+    assert.equal(await page.inputValue('#reply'), longReply)
+    assert.equal(writes, 0)
+    assert.ok(!(await localQuestions()).includes(answer))
+    lostReply = true
+    await click('finish')
+    await page.getByText(/Couldn’t confirm/).waitFor()
+    assert.equal(await page.inputValue('#reply'), longReply)
+    await click('finish')
+    await page.getByText('2 answers saved to your Space.').waitFor()
+    await ready()
+    assert.equal(writes, 1)
+    const [recall] = cli('review')
+    const [deferred] = cli('review', '--thread-id', 'web')
+    assert.equal(recall.transcript, answer)
+    assert.equal(deferred.transcript, longReply)
+    assert.equal(recall.sessionId, deferred.sessionId)
+    assert.equal(await page.inputValue('#reply'), '')
+    assert.ok(!(await localQuestions()).includes(other))
+    assert.ok(!(await localQuestions()).includes(answer))
+    assert.ok(!(await localQuestions()).includes('private test criteria'))
+    await page.reload()
+    await ready()
+    assert.equal(await page.inputValue('#reply'), '')
+    assert.equal(logins, 1)
+    const extra = 'A second walk with a clean acknowledgement.'
+    await page.fill('#reply', extra)
+    await click('finish')
+    await page.getByText('Answer saved to your Space.', {exact:true}).waitFor()
+    await ready()
+    assert.equal(writes, 2)
+    assert.ok(cli('review').some((a: {transcript: string}) => a.transcript === extra))
+    const afterWrites = pages
+    await click('refresh')
+    await ready()
+    assert.equal(pages, afterWrites)
+
+    offline = true
+    await click('refresh')
+    await page.getByText(/Showing saved questions/).waitFor()
+    await ready()
+    assert.equal(await page.locator('#prompt').textContent(), prompt)
+    const unsent = 'Keep me with the original question.'
+    await page.fill('#reply', unsent)
+    offline = false
+    const priorChecks = checks
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await ready()
+    assert.equal(checks, priorChecks + 1)
+    assert.equal(await page.inputValue('#reply'), unsent)
+    changed = true
+    await click('finish')
+    await page.getByText(/This question changed or closed/).waitFor()
+    await ready()
+    assert.equal(writes, 2)
+    assert.equal(await page.inputValue('#reply'), unsent)
+    await page.fill('#reply', '')
+    changed = false
+    await click('refresh')
+    await ready()
+    denied = true
+    await click('refresh')
+    await page.getByText('Couldn’t connect').waitFor()
+    assert.equal(await localQuestions(), '')
+    assert.equal(await page.locator('#prompt').textContent(), '')
+    denied = false
+    await click('action')
+    await ready()
+    assert.ok((await localQuestions()).includes(prompt))
+    // An expired snapshot is discarded before the first provider response. A
+    // different account's cache is never used as a fallback or cleared here.
+    const foreign = 'lm:questions:1:did:plc:someoneelse'
+    await page.evaluate(({foreign, did}) => {
+      const key = 'lm:questions:1:' + did
+      const snapshot = JSON.parse(localStorage.getItem(key)!)
+      localStorage.setItem(foreign, JSON.stringify(snapshot))
+      localStorage.setItem(key, JSON.stringify({...snapshot, checked: Date.now() - 8 * 86_400_000}))
+    }, {foreign, did})
+    const waiting = Promise.withResolvers<void>()
+    hold = waiting.promise
+    await page.reload()
+    await page.getByText('Checking your Space…', {exact:true}).waitFor()
+    assert.ok(await page.locator('#walk').isHidden())
+    assert.equal(await page.evaluate(did => localStorage.getItem('lm:questions:1:' + did), did), null)
+    hold = undefined
+    waiting.resolve()
+    await ready()
     await click('logout')
     await page.locator('#bluesky:enabled').waitFor()
+    assert.ok(await page.evaluate(key => localStorage.getItem(key), foreign))
+    await page.evaluate(key => localStorage.removeItem(key), foreign)
+    assert.equal(await localQuestions(), '')
+    // Restore an actual grant from the read-only website using the new client.
+    await page.evaluate(() => sessionStorage.setItem('test:readOnly', 'true'))
+    await page.reload()
+    await click('other')
+    await page.fill('#handle', identifier)
+    await page.press('#handle','Enter')
+    await ready()
+    await page.evaluate(() => sessionStorage.removeItem('test:readOnly'))
+    await page.reload()
+    await ready()
+    await page.fill('#reply', unsent)
+    await page.getByRole('button', {name:'Allow replies'}).click()
+    await page.getByRole('button', {name:'Finish walk'}).waitFor()
+    await ready()
+    assert.equal(logins, 3)
+    assert.equal(writes, 2)
+    assert.equal(await page.inputValue('#reply'), unsent)
+    await page.reload()
+    await ready()
+    assert.equal(logins, 3)
+    assert.equal(await page.locator('#finish').textContent(), 'Finish walk')
+    page.once('dialog', dialog => dialog.accept())
+    await click('logout')
+    await page.locator('#bluesky:enabled').waitFor()
+    assert.equal(await localQuestions(), '')
+    assert.ok(!await page.evaluate(() => Object.keys(sessionStorage).some(k => k.startsWith('lm:walk:'))))
     await page.reload()
     await page.locator('#bluesky:enabled').waitFor()
     await page.goto(origin + '/#state=bogus&code=bogus')
@@ -113,7 +302,7 @@ try {
     await page.getByText('Sign-in canceled.').waitFor()
     assert.equal(page.url(), origin + '/')
     assert.deepEqual(errors, [])
-    console.log('PASS  Custom handle → OAuth → personal Space → questions → session restore → sign out → stale callback → cancellation')
+    console.log('PASS  OAuth, warm cache, refresh, drafts, retry, CLI, offline, conflicts, policy, expiry, account isolation, permission upgrade, sign out')
   } catch (error) {
     console.error((await page.locator('main').innerText({timeout:1000}).catch(() => '')).slice(0,280), errors)
     throw error

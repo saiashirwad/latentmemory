@@ -36,7 +36,6 @@ h1 {font-size:clamp(56px,min(5.9vw,10.2vh),110px);font-weight:470;letter-spacing
 h1 em {color:var(--mint);font-style:normal}
 h1.smaller {font-size:clamp(46px,4.85vw,78px);max-width:10em}
 #heading:focus {outline:0}
-.identity {color:var(--mint);font-weight:500;font-size:19px;margin-bottom:20px;overflow-wrap:anywhere}
 .intro {margin:24px 0 0;color:var(--dim);font-size:clamp(19px,1.55vw,26px);line-height:1.42;letter-spacing:-.016em;max-width:21em}
 .actions {margin-top:clamp(28px,5vh,56px);width:min(344px,100%);display:grid;gap:10px}
 .primary,.field {padding:0 1.4em;width:100%;min-height:62px;border-radius:40px;font-size:19px;letter-spacing:-.012em}
@@ -62,8 +61,6 @@ h3,summary {font-size:18px;color:var(--mint);font-weight:500;margin:22px 0 6px}
 dialog p,.privacy p {line-height:1.55;color:var(--dim)}
 summary {cursor:pointer}
 #questions {overflow-wrap:anywhere}
-#questions p {padding:10px 0; color:var(--paper)}
-#questions p+p {border-top:1px solid #aefcec27}
 #questions h3 {margin-bottom:0}
 pre {font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint)}
 .privacy article {margin:0 auto;width:min(680px,88vw);padding:60px 0 100px}
@@ -102,7 +99,6 @@ pre {font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint
   .secondary {font-size:16px}
   footer{justify-content:center;padding:12px 0 max(14px,env(safe-area-inset-bottom));font-size:14px}
   #error:not(:empty){margin:8px auto 0}
-  .identity {font-size:16px;margin-bottom:13px}
   body:has(#custom:not([hidden])) main {padding-top:20svh}
   body:has(#custom:not([hidden])) .landscape {height:36svh}
 }
@@ -124,3 +120,79 @@ pre {font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint
   footer{justify-content:flex-start;padding-left:var(--edge)}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none!important}}
+
+nav,.topic-row,.controls,#browse,.round {display:flex;align-items:center}
+nav {gap:clamp(14px,2.2vw,36px)}
+#logout {font-size:16px;color:var(--dim);min-height:44px}
+#identity {max-width:65%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#identity:empty {display:none}
+.studying main {width:min(49vw,685px);margin-left:clamp(44px,8vw,195px);padding:18px 0 22px}
+.studying .landscape {
+  background:linear-gradient(90deg,#02272cf5 8%,#02272be6 28%,#02272b9c 52%,transparent 72%),url('/lagoon.svg') 72% 52%/cover no-repeat;
+}
+#walk svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.topic-row {gap:12px;justify-content:space-between;margin-bottom:18px}
+#browse {min-width:0;min-height:44px;gap:10px;color:var(--mint);font-size:18px;font-weight:500}
+#browse:disabled {cursor:default}
+#browse:disabled svg:last-child {display:none}
+#browse svg {flex:none}
+#browse svg:last-child {width:17px}
+#topic {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#prompt {font-size:clamp(36px,3.65vw,64px);font-weight:450;letter-spacing:-.038em;line-height:1.11;text-wrap:pretty;overflow-wrap:anywhere;outline:none;white-space:pre-wrap}
+#prompt.long {font-size:clamp(25px,2.27vw,36px);line-height:1.26;letter-spacing:-.021em}
+#background {max-width:62ch;color:var(--dim);overflow-wrap:anywhere}
+#background blockquote {padding-left:16px;border-left:2px solid var(--mint);margin:16px 0;color:var(--paper)}
+#background p {margin-top:10px;white-space:pre-wrap}
+#background summary {margin-top:18px;margin-bottom:0;font-size:16px}
+#editor {margin-top:32px}
+#reply {display:block;color:var(--paper);font:400 20px/1.48 Outfit,system-ui,sans-serif;width:100%;border-radius:22px;padding:20px 22px;background:#103e42e8;border:1px solid #d8fff525;min-height:148px;resize:vertical;outline:none;transition:border-color .18s}
+#reply::placeholder {color:#afc9c6}
+#reply:focus {border-color:#78eabc}
+.controls {gap:10px;margin-top:18px}
+#finish {margin-left:auto;width:auto;min-height:50px;padding:0 26px;font-size:17px}
+#finish:disabled {background:#264d4d;color:#b0cbc3;cursor:default;transform:none}
+.round {flex:none;justify-content:center;width:48px;height:48px;background:#d9fff511;color:var(--paper);border-radius:50%}
+.round:disabled {opacity:.48;cursor:default}
+#refresh {background:transparent;color:var(--dim);width:40px;height:40px}
+#refresh:disabled {cursor:progress}
+#progress {color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums;margin-left:5px}
+#status {color:var(--dim);font-size:15px;min-height:1.45em;margin-top:14px}
+#questions button {display:block;width:100%;padding:12px 0;line-height:1.4;text-align:left;overflow-wrap:anywhere}
+#questions button+button {border-top:1px solid #aefcec27}
+#questions [aria-current=true] {color:var(--mint)}
+#questions [data-draft]::after {content:' · Draft';color:var(--mint);font-size:.85em}
+@media(hover:hover) {
+  .round:enabled:hover,#refresh:enabled:hover {background:#d9fff523}
+  #questions button:hover,#logout:hover {color:var(--mint)}
+}
+@media(max-width:960px) {
+  .studying main{width:56vw;margin-left:var(--edge)}
+}
+@media(max-width:760px) {
+  .studying .landscape {height:100%;background:linear-gradient(0deg,var(--deep) 30%,#03292ed6 70%,#03292e91),url('/lagoon.svg') 74% 10%/cover no-repeat}
+  .studying main {width:100%;margin:auto;padding:32px var(--edge) 12px;text-align:left}
+  .studying .intro {margin-left:0}
+  body:has(#logout:not([hidden])) footer{padding-inline:var(--edge);justify-content:space-between}
+  .studying #error:not(:empty){margin-left:0}
+  .studying header,.studying footer{padding-block:12px}
+  #logout {font-size:14px}
+  #browse {font-size:16px;gap:7px}
+  .topic-row {margin-bottom:12px}
+  #prompt {font-size:clamp(32px,8.9vw,48px)}
+  #prompt.long {font-size:clamp(22px,5.9vw,32px)}
+  #editor {margin-top:24px}
+  #reply {font-size:18px;padding:15px 16px;border-radius:18px}
+  .round {width:44px;height:44px}
+  #finish {padding-inline:19px;font-size:16px;min-height:46px}
+  .controls {gap:7px}
+}
+@media(max-width:380px) {
+  #progress {display:none}
+  body:has(#logout:not([hidden])) .brand {font-size:17px;gap:5px}
+  body:has(#logout:not([hidden])) nav {gap:8px}
+  body:has(#logout:not([hidden])) .help span {display:none}
+  body:has(#logout:not([hidden])) .help {justify-content:center;width:42px}
+  body:has(#logout:not([hidden])) .help svg {display:block}
+  .studying main {padding-top:10px;padding-bottom:0}
+  .studying #editor {margin-top:16px}
+}

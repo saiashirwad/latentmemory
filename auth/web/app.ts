@@ -1,7 +1,8 @@
 import {BrowserOAuthClient, type BrowserOAuthClientOptions, type OAuthSession} from '@atproto/oauth-client-browser'
 import {isValidHandle} from '@atproto/syntax'
-import {SpaceError} from '../space.ts'
-import {personalLibrary} from './questions.ts'
+import {library, SpaceError} from '../space.ts'
+import {storageFor} from './cache.ts'
+import {openWalk} from './walk.ts'
 
 const get = (id: string) => document.getElementById(id)!
 const dialog = get('details') as HTMLDialogElement
@@ -10,10 +11,12 @@ const error = get('error')
 const action = get('action')
 const list = get('questions')
 
-function show(screen: 'welcome' | 'custom' | 'account' | 'loading', message = '') {
+function show(screen: 'welcome' | 'custom' | 'account' | 'loading' | 'walk', message = '') {
   for (const panel of document.querySelectorAll('main > section')) {
     panel.toggleAttribute('hidden', panel.id !== screen)
   }
+  document.body.classList.toggle('studying', screen === 'walk')
+  get('logout').hidden = screen !== 'account' && screen !== 'walk'
   error.textContent = ''
   get('activity').textContent = message
 }
@@ -63,11 +66,17 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     if (event.persisted) location.reload()
   })
   let session: OAuthSession | undefined
+  let walk: ReturnType<typeof openWalk> | undefined
   let client: BrowserOAuthClient
   try {
     client = new BrowserOAuthClient({...options, responseMode: 'fragment',
       onSessionDeleted(did) {
+        // During an OAuth callback the SDK revokes the previous grant before
+        // installing its replacement. Preserve the same tab's DID-bound draft.
         if (session?.did !== did) return
+        if (walk) walk.stop()
+        else storageFor(did).clear()
+        walk = undefined
         session = undefined
         welcome('Signed out. Sign in again to continue.')
       },
@@ -108,8 +117,10 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     void begin(identifier)
   }
   get('logout').onclick = async () => {
-    if (!session) return
+    if (!session || (walk && !walk.canLeave())) return
     const {did} = session
+    walk?.stop()
+    walk = undefined
     session = undefined
     handle.value = ''
     show('loading', 'Signing out…')
@@ -117,51 +128,36 @@ export async function start(options: BrowserOAuthClientOptions, scope: string) {
     catch { welcome('Signed out here. You can also revoke access with your provider.') }
   }
 
-  async function browse(account: OAuthSession) {
-    list.textContent = 'Loading questions…'
-    details(false)
-    try {
-      const items = await personalLibrary(account).questions()
-      if (account !== session || !dialog.open || list.hidden) return
-      list.textContent = items.length ? '' : 'No questions yet. Ask your agent to save one for your next walk.'
-      let topic = ''
-      for (const item of items) {
-        if (topic !== item.topic) {
-          const heading = document.createElement('h3')
-          topic = heading.textContent = item.topic
-          list.append(heading)
-        }
-        const text = document.createElement('p')
-        text.textContent = item.text
-        list.append(text)
-      }
-    } catch (cause) {
-      if (account === session && dialog.open && !list.hidden) list.textContent = explain(cause)
+  async function connect(account: OAuthSession) {
+    const token = await account.getTokenInfo(false)
+    if (session !== account) return
+    const canWrite = token.scope.split(' ').some(grant => {
+      const [name, params] = grant.split('?')
+      return name === 'space:' + library.spaceType && new URLSearchParams(params).getAll('action').includes('create')
+    })
+    function retry(create = false) {
+      show('loading', create ? 'Creating your Space…' : 'Checking your Space…')
+      void walk?.sync(create)
     }
-  }
-
-  async function connect(account: OAuthSession, create = false) {
-    show('loading', create ? 'Creating your Space…' : 'Checking your Space…')
-    try {
-      await personalLibrary(account).open(create)
-      if (session !== account) return
-      present('Space connected', 'Use this account on your iPhone and with your agent to share questions and finished walks.',
-        'View questions', () => void browse(account))
-    } catch (cause) {
-      if (session !== account) return
-      if (!create && cause instanceof SpaceError && cause.code === 'SpaceNotFound') {
-        present('Set up your Space', 'Keep questions and answers in a personal Space on your account. Your host can read them.',
-          'Create my Space', () => void connect(account, true))
-      } else {
-        present('Couldn’t connect', explain(cause), 'Try again', () => void connect(account))
-      }
-    }
+    walk = openWalk(account, canWrite, {
+      ready: () => show('walk'),
+      browse: () => details(false),
+      upgrade: () => client.signInRedirect(account.did, {scope, state: account.did, signal: AbortSignal.timeout(25_000)}),
+      blocked(cause, create) {
+        if (!create && cause instanceof SpaceError && cause.code === 'SpaceNotFound') {
+          present('Set up your Space', 'Keep questions and answers in a personal Space on your account. Your host can read them.',
+            'Create my Space', () => retry(true))
+        } else present('Couldn’t connect', explain(cause), 'Try again', () => retry())
+      },
+    })
+    if (get('walk').hidden) show('loading', 'Checking your Space…')
+    void walk.sync()
   }
 
   const params = client.readCallbackParams()
   if (params) show('loading', 'Finishing sign-in…')
   try {
-    const result = await client.init()
+    const result = await client.init(false)
     if (!result) return
     const account = result.session
     if (params && result.state !== 'bluesky' && result.state !== account.did) {

@@ -23,8 +23,7 @@ export const clients = {
   },
 } as const
 
-// The browser connects independently. It can provision the personal Space
-// and read it, but has no grant to write or delete any entries.
+// Each client has its own grant. All three can append a finished walk.
 export const webClient = {
   ...common,
   application_type: 'web',
@@ -34,5 +33,4 @@ export const webClient = {
   logo_uri: 'https://latentmemory.app/icon.png',
   policy_uri: 'https://latentmemory.app/privacy',
   redirect_uris: ['https://latentmemory.app/'],
-  scope: 'atproto space:app.latentmemory.library?skey=personal&collection=app.latentmemory.entry&action=read_self&manage=create',
 } as const

@@ -20,7 +20,10 @@
         <path d="M4 15v6 M11 9v18 M18 3v30 M25 10v16 M32 15v6"/>
       </svg>Latent Memory
     </a>
-    <button class="plain help" id="help">How it works <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.6 2.6 0 1 1 4.1 2.1Q12 12 12 13.4M12 16.7v.1"/></svg></button>
+    <nav>
+    <button class="plain help" id="help" aria-label="How it works"><span>How it works</span> <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.6 2.6 0 1 1 4.1 2.1Q12 12 12 13.4M12 16.7v.1"/></svg></button>
+    <button id="logout" class="plain" hidden>Sign out</button>
+    </nav>
   </header>
   <main>
     <section id="welcome">
@@ -48,18 +51,49 @@
     </section>
     <section id="loading" hidden><p class="intro" role="status" id="activity">Connecting…</p></section>
     <section id="account" hidden>
-      <p class="identity" id="identity"></p>
       <h1 class="smaller" id="heading" tabindex="-1"></h1>
       <p class="intro" id="message"></p>
       <div class="actions">
         <button class="primary" id="action"></button>
-        <button class="secondary" id="logout">Sign out</button>
       </div>
+    </section>
+    <section id="walk" hidden>
+      <div class="topic-row">
+        <button id="browse" aria-label="Choose a question" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 16a2 2 0 0 1 2-2h13M8 3v14"/></svg>
+          <span id="topic"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button id="refresh" class="round" title="Refresh questions" aria-label="Refresh questions">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M21 19v-6h-6M3.5 10a8.5 8.5 0 0 1 16-2M20.5 14a8.5 8.5 0 0 1-16 2"/></svg>
+        </button>
+      </div>
+      <h1 id="prompt" tabindex="-1"></h1>
+      <p id="empty" class="intro" hidden>Ask your agent to leave a question for your next walk.</p>
+      <details id="background" hidden>
+        <summary>Why this question?</summary>
+        <blockquote id="quote"></blockquote>
+        <p id="brief"></p><p id="reason"></p>
+      </details>
+      <div id="editor">
+        <textarea id="reply" aria-label="Your answer" placeholder="Type or dictate your answer…" rows="5" autocomplete="off"></textarea>
+        <div class="controls">
+          <button class="round" id="previous" title="Previous question" aria-label="Previous question">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+          </button>
+          <button class="round" id="next" title="Next question" aria-label="Next question">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
+          <span id="progress"></span>
+          <button id="finish" class="primary" disabled>Finish walk</button>
+        </div>
+      </div>
+      <p id="status" role="status"></p>
     </section>
     <p role="alert" id="error"></p>
     <noscript>Enable JavaScript to sign in with your account.</noscript>
   </main>
-  <footer><a href="/privacy">Privacy</a></footer>
+  <footer><a href="/privacy">Privacy</a><span id="identity"></span></footer>
   <dialog id="details" aria-labelledby="details-title">
     <div class="dialog-head">
       <h2 id="details-title">How it works</h2>
@@ -71,7 +105,7 @@
       <h3>Leave a question for later</h3>
       <p>Ask your agent to save a question for your next walk. Open LM Space on your iPhone and choose a topic.</p>
       <h3>Talk it through</h3>
-      <p>Record your answer. When you end the walk, your agent can read what you said. Audio stays on your phone.</p>
+      <p>Record on iPhone, or type here using your keyboard or dictation. Use the arrows to change questions. Drafts stay in this tab until you choose <strong>Finish walk</strong>. Your agent can then read the answers.</p>
       <details><summary>Set up your Mac</summary>
         <p>In the Latent Memory checkout, run these commands and register the MCP server with your agent.</p>
         <pre id="setup">./lm login your.handle
