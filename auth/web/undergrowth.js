@@ -156,5 +156,9 @@ export function undergrowth(image) {
     bunch(245, 107, [[stone[2], 0, -17, 1], [grass[2], -76, 0, 0.63], [fern, 39, 0, -0.59]]),
     bunch(170, 82, [[stone[3], 0, -17, 1], [grass[3], 48, 0, 0.49], [grass[1], -40, -1, -0.61]]),
   ]
-  return { grass, shrubs, rocks, pebbles }
+  const flowers = bunch(280, 252, [
+    [willow, 54, -8, 0.98], [blossom, -37, -42, 1.25], [blossom, 61, -41, -0.78],
+    [leaves, -45, -6, -0.95], [grass[3], 12, 0, 1.06], [fern, 53, 0, -0.61],
+  ])
+  return { grass, shrubs, rocks, pebbles, flowers }
 }

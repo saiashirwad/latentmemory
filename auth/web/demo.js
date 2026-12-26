@@ -1,3 +1,4 @@
+import { ease, stop, review, save, next, reset } from './performance.js'
 import { createWalker } from './walker.js'
 import { createTrail } from './trail.js'
 import { treeline } from './treeline.js'
@@ -199,9 +200,9 @@ function composeLandscape() {
 }
 let draw, travel,
   moving = !reduced.matches
-// Quantized RMS of recall.mp3, one hex digit per 50 ms.
+// The dry voice only, sampled every 50 ms. Footsteps never move the jaw.
 const speech =
-  '00000735951100002433322222211000000000001343213420024430001110003311111000000000000000000000000008da3000000289300000007574004522100000000000004b9873100000000479886355225743424523321000000223332001452100000000000216a5113864740245122116aa8431000000045121016422332453022100233100122003332430001121024311100000000000000036731000000000031000113310443200000001214410000044442230013312211277410000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000'
+  '00000000000246666525531289741664000654332210000000144001457653313321000000000000000000000002421242100011668bb113427666400000017aa88450f77643212200000000001025008bbeffed773ceb8de95000987530000000000000000000000027cc8510000002cd5000000000027fffbc8201210000000238ffe710039ec8535ff60469a86635abcb96999886222533221443012110000000033589ffeb742ae416d98858ca8620000003fffbba98b61bccb958233544221100000000000000357636f612495161138a5015444334322201000000000000000000'
 function voiceLevel(t) {
   const pos = t * 20,
     i = Math.floor(pos),
@@ -214,30 +215,37 @@ function controls(label, playing = false) {
   mic.setAttribute('aria-label', label)
 }
 const lines = [
-  [0, 'Okay, um…'],
-  [2, 'What was that word from Tuesday?'],
-  [5, 'Oh, right. Selectivity.'],
-  [7, 'So, say I want all the orders from last year.'],
-  [10.4, 'If that’s almost every row,'],
-  [12, 'I’d be jumping back and forth from the index to the table.'],
-  [15.65, 'Yeah. It’s cheaper to just scan the table once.'],
+  [0.56, 'I just read about this,'],
+  [2.46, 'like, two days ago.'],
+  [4.52, 'Okay, see that tree?'],
+  [6.24, 'I’m already past it.'],
+  [7.74, 'But the Moon’s still right there.'],
+  [10.5, 'Oh, right.'],
+  [11.83, 'Parallax.'],
+  [12.84, 'So, one step changes the angle I see the tree from.'],
+  [16.24, 'But the Moon’s so far away,'],
+  [17.93, 'that angle barely changes.'],
+  [20.08, 'So it looks like it’s walking with me.'],
 ]
-const first = $('h2').textContent,
-  second = 'You change your profile photo, refresh, and see the old one. Where would you look first?'
-$('.draft').textContent = lines.map((l) => l[1]).join(' ')
+const first = $('h2').textContent
+const second = 'When you lean into a turn on a bike, what keeps you from falling over?'
+$('.draft').textContent = lines.map(([, line]) => line).join(' ')
 const finger = $('#finger'),
   shot = $('.shot')
 let touch
-function press(t, contact) {
+function press(t) {
+  const saving = t > review + 1
+  const contact = saving ? save : stop
   const dt = t - contact
-  if (!moving || dt < -0.78 || dt > 0.59) {
+  const approach = saving ? 0.76 : 0.91
+  const retreat = saving ? 0.85 : 0.69
+  if (dt < -approach || dt > retreat) {
     finger.hidden = true
     return
   }
-  const reach = Math.min(1, Math.max(0, dt < 0 ? 1 + dt / 0.78 : 1 - dt / 0.59))
-  const away = 1 - reach * reach * (3 - 2 * reach)
-  // Lift from the contact point even after the controls change underneath.
-  if (dt < 0.08 || touch?.contact !== contact) {
+  // Follow the phone on the way in. Hold the contact point as the screen
+  // changes, then open the wrist along a different arc on the way out.
+  if (dt < 0.10 || touch?.contact !== contact) {
     const scene = shot.getBoundingClientRect()
     const target = mic.getBoundingClientRect()
     touch = {
@@ -246,34 +254,42 @@ function press(t, contact) {
       y: ((target.top + target.height / 2 - scene.top) / scene.height) * 100,
     }
   }
+  const away = dt < 0 ? ease(-0.02, -approach, dt) : ease(0.09, retreat, dt)
+  const arc = Math.sin(Math.PI * away) * (dt < 0 ? 1 : -1)
+  const roll = (saving ? -9 : -5) + away * 15 + 6 * arc
+  const contactScale = 1 - 0.045 * Math.exp(-(((dt - 0.03) / 0.09) ** 2))
   finger.hidden = false
-  finger.style.left = touch.x - 1.1 + away * 12 + '%'
-  finger.style.top = touch.y - 2.25 + away * 34 + '%'
-  finger.style.transform =
-    'rotate(' + (-6 + away * 9) + 'deg) scale(' + (1 - 0.04 * Math.exp(-dt * dt * 105)) + ')'
+  finger.style.left = touch.x - 1.1 + away * (saving ? 16 : 12) + 3.4 * arc + '%'
+  finger.style.top = touch.y - 2.25 + away * 38 - arc + '%'
+  finger.style.transform = 'rotate(' + roll + 'deg) scale(' + contactScale + ')'
 }
+
 function paint(t) {
-  const review = t >= 20.6 && t < 22.94,
-    next = t >= 22.94
-  s.classList.toggle('next', next)
-  s.classList.toggle('recording', t < 20.6)
-  s.classList.toggle('reviewing', review)
-  const prompt = next ? second : first
+  const advancing = t >= next && t < reset
+  s.classList.toggle('recording', t < stop + 0.12)
+  s.classList.toggle('transcribing', t >= stop + 0.12 && t < review)
+  s.classList.toggle('reviewing', t >= review && t < next)
+  s.classList.toggle('pressing', moving && [stop, save].some(tap => t >= tap - 0.03 && t < tap + 0.11))
+  s.classList.toggle('next', advancing)
+  s.classList.toggle('returning', t > reset - 0.26)
+  const prompt = advancing ? second : first
   if ($('h2').textContent !== prompt) $('h2').textContent = prompt
-  const line = next
-    ? 'Next question'
-    : review
-      ? '“Yeah. It’s cheaper to just scan the table once.”'
-      : '“' + lines.filter(([start]) => t >= start).pop()[1] + '”'
-  if ($('#demo-caption').textContent !== line) $('#demo-caption').textContent = line
-  $('time').textContent = '00:' + String(Math.floor(t)).padStart(2, '0')
+  const spoken = lines.findLast(([start]) => t >= start)
+  const caption = t >= reset ? '' : advancing ? 'You can edit your answers until the walk ends.'
+    : spoken && t < review ? '“' + spoken[1] + '”' : ''
+  if ($('#demo-caption').textContent !== caption) $('#demo-caption').textContent = caption
+  const stamp = '00:' + String(Math.floor(t)).padStart(2, '0')
+  if ($('time').textContent !== stamp) $('time').textContent = stamp
   mic.style.setProperty('--amp', moving ? voiceLevel(t) : 0)
 }
 let raf,
   last = 0
 function schedule() {
   cancelAnimationFrame(raf)
-  if (!s.hidden && !document.hidden && (!a.paused || moving)) raf = requestAnimationFrame(frame)
+  const idle = !s.classList.contains('started')
+  if (!s.hidden && !document.hidden && (!a.paused || (moving && idle))) {
+    raf = requestAnimationFrame(frame)
+  }
 }
 function frame(now) {
   const t = a.currentTime
@@ -281,7 +297,7 @@ function frame(now) {
   if (moving) {
     const camera = walk(now, t, !a.paused, voiceLevel(t + 0.045), true)
     travel?.(camera)
-    if (!a.paused) press(t, t < 21.6 ? 20.48 : 22.82)
+    if (!a.paused) press(t)
   }
   if (moving && draw && now - last >= 1000 / 30) {
     last = now
@@ -308,27 +324,38 @@ reduced.addEventListener('change', () => {
   }
   ready()
 })
+terrain.addEventListener('webglcontextlost', event => {
+  event.preventDefault()
+  travel = null
+  terrain.hidden = true
+})
+terrain.addEventListener('webglcontextrestored', () => {
+  draw = null
+  ready()
+})
 plate.onload = ready
 ready()
 a.onplay = () => {
+  paint(a.currentTime)
   s.classList.add('started')
   controls('Pause', true)
   ready()
 }
 a.onpause = () => {
-  finger.hidden = true
   controls('Resume')
   schedule()
 }
 a.onended = () => {
-  paint(24)
+  paint(reset + 0.5)
+  s.classList.remove('returning')
+  finger.hidden = true
   s.classList.remove('started')
   controls('Replay walk')
+  schedule()
 }
 mic.onclick = () => {
   if (!a.paused) {
     a.pause()
-    controls('Resume')
     return
   }
   if (a.ended) a.currentTime = 0

@@ -32,6 +32,30 @@ export function treeline(image) {
   const pine = specimen(image, 306, 175, 133, 305,
     'M314 480L308 356L343 269L351 263L372 175L394 260L401 299L423 375L437 477Z', true)
 
+  // Build one lakeside pine at the scale of the closest pass. Use the
+  // painted treetop, then overlap the boughs around a tapered trunk.
+  const shorePine = document.createElement('canvas')
+  shorePine.width = 448
+  shorePine.height = 780
+  const trunk = shorePine.getContext('2d')
+  trunk.save()
+  trunk.clip(new Path2D('M220 85L229 85Q226 431 250 780H191Q213 585 220 85Z'))
+  trunk.fillStyle = '#071e20'
+  trunk.fillRect(185, 85, 70, 695)
+  trunk.drawImage(bark, 146, 20, 130, 760)
+  trunk.restore()
+  trunk.drawImage(pine, 133, 0, 182, 407)
+  for (let i = 0; i < 13; i++) {
+    const dir = i % 2 ? 1 : -1
+    const span = 101 + i * 8 + 16 * Math.sin(2 * i)
+    trunk.save()
+    trunk.translate(222, 213 + i * 25)
+    trunk.scale(dir, 1)
+    trunk.rotate(-0.48 + 0.12 * Math.sin(4 * i))
+    trunk.drawImage(i % 3 ? twig : bough, -18, -28, span, span * 0.63)
+    trunk.restore()
+  }
+
   // Root positions are in world space. A tree enters among the dark pines
   // near the bend and leaves beyond the left edge before its depth wraps.
   const trees = [
@@ -51,41 +75,43 @@ export function treeline(image) {
     const t = Math.min(1, Math.max(0, value))
     return t * t * (3 - 2 * t)
   }
-  return (ctx, { distance, height: eyeHeight, x: eyeX }) => {
-    const travel = distance % cycle
+  function draw(sprite, camera, project, base, sincePlay) {
+    const travel = camera.distance % cycle
     const depth = trees.map(([start, left, height, spread]) => ({
       start, left, height, spread, z: (start + cycle - travel) % cycle,
     })).sort((a, b) => b.z - a.z)
     for (const {start, left, height, spread, z} of depth) {
-      if (z <= 0.35 || z >= 5.75) continue
-      const x = 388 - (left * 0.48 + 340 + eyeX) / z
-      const y = 540 + eyeHeight / z
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.scale(1 / z, 1 / z)
-      ctx.globalAlpha *= fade((5.75 - z) / 1.65)
-      ctx.transform(1, 0, 0.004 * Math.sin(phase * 8 * travel + start), 1, 0, 0)
-      ctx.drawImage(pine, -184 * spread, -height, 368 * spread, height)
-      ctx.restore()
+      if (z <= 0.35 || z >= 9.8) continue
+      const x = project(camera, z) - (left * 0.48 + 422) / z
+      const y = base(camera, z)
+      const wind = 6 * Math.sin(phase * 8 * travel + start)
+      sprite(pine, x - 184 * spread / z, y - height / z, 368 * spread / z,
+        height / z, fade((9.8 - z) / 3.25), wind / z)
     }
-    for (const {start, left, height, spread, z: base} of depth) {
-      const z = base + 0.42
-      if (z <= 0.5 || z >= 4.3) continue
-      const x = 388 - (left + 239 + eyeX) / z
-      const y = 540 + eyeHeight / z
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.scale(1 / z, 1 / z)
-      ctx.globalAlpha *= fade((4.3 - z) / 1.3)
-      ctx.transform(1, 0, -0.034 * Math.sin(start), 1, 0, 0)
+    for (const {start, left, height, spread, z: root} of depth) {
+      const z = root + 0.42
+      if (z <= 0.5 || z >= 5.8) continue
+      const x = project(camera, z) - (left + 337) / z
+      const y = base(camera, z)
+      const opacity = fade((5.8 - z) / 1.8)
       const wind = 5 * Math.sin(phase * 10 * travel + start)
-      ctx.drawImage(twig, 3, -height + 394 + wind, 357 * spread, 228)
-      ctx.drawImage(bough, 28, -height + wind, 762 * spread, 430)
-      ctx.drawImage(bough, 30, -height - 753 + wind, 849 * spread, 486)
-      ctx.drawImage(bark, -94 * spread, -1460, 225 * spread, 1460)
-      ctx.scale(1, -1)
-      ctx.drawImage(bark, -94 * spread, 1457, 225 * spread, 1460)
-      ctx.restore()
+      const lean = 44 * Math.sin(start)
+      sprite(twig, x + (3 + lean) / z, y + (394 - height + wind) / z, 357 * spread / z, 228 / z, opacity)
+      sprite(bough, x + (28 + lean) / z, y + (wind - height) / z, 762 * spread / z, 430 / z, opacity)
+      sprite(bough, x + (30 + lean) / z, y + (wind - height - 753) / z, 849 * spread / z, 486 / z, opacity)
+      sprite(bark, x - 94 * spread / z, y - 1800 / z, 225 * spread / z, 1800 / z, opacity, lean / z)
+    }
+    // Playback can begin on either bend. The pine becomes visible on the
+    // lake side of the handset, never on the opposite side of the wrist.
+    if (sincePlay != null && sincePlay < 1.78) {
+      const z = 2.09 - sincePlay
+      const x = project(camera, z) + camera.pineOffset / z
+      const y = base(camera, z)
+      if (x > 930) {
+        sprite(shorePine, x - 224 / z, y - 780 / z, 448 / z, 780 / z,
+          fade((x - 930) / 56) * fade(sincePlay / 0.14))
+      }
     }
   }
+  return { images: [pine, bark, twig, bough, shorePine], draw }
 }

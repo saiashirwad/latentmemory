@@ -85,7 +85,8 @@ body:has(#welcome:not([hidden])) {
     font-size: clamp(18px, min(1.9vw, 3.2vh), 32px);
     line-height: 1.3;
     letter-spacing: -0.015em;
-    text-shadow: 0 2px 10px #00191e;
+    text-wrap: balance;
+    text-shadow: 0 2px 10px #00191e, 0 1px 4px #00191e;
   }
   &:not(.started) #demo-caption {
     visibility: hidden;
@@ -123,6 +124,13 @@ body:has(#welcome:not([hidden])) {
     background: url(/walker.webp) center/cover;
     clip-path: url(#cut);
   }
+  .hand:before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #001015;
+    opacity: var(--shadow, 0);
+  }
   .arm {
     position: absolute;
     inset: 0;
@@ -141,24 +149,27 @@ body:has(#welcome:not([hidden])) {
     transform-origin: top left;
     transform: skewX(-14deg);
     clip-path: polygon(42.9% 0, 59.6% 0, 59.8% 20%, 59% 49%, 56.4% 100%, 37.4% 100%, 41.2% 27%);
-    background: url(/walker.webp) center bottom / 100% 832.52% no-repeat;
+    background: linear-gradient(rgb(0 16 21 / var(--shadow, 0)) 0 100%),
+      url(/walker.webp) center bottom / 100% 832.52% no-repeat;
   }
-  &:not(.playing) .dock {
+  &:not(.started) .dock {
     bottom: 15%;
     height: 19%;
     background: none;
   }
-  &:not(.playing) .dock > :not(.mic),
-  &:not(.playing) .mic svg,
-  &:not(.playing) .hint {
+  &:not(.started) .dock > :not(.mic),
+  &:not(.started) .hint {
     display: none;
   }
-  &:not(.playing) .mic {
+  &:not(.started) .mic {
     width: 38%;
     height: auto;
     aspect-ratio: 1;
     border-radius: 50%;
     box-shadow: 0 0 0 0.55cqw #63f4bf1a;
+  }
+  &:not(.playing) .mic svg {
+    display: none;
   }
   &:not(.playing) .mic:before {
     content: '';
@@ -169,7 +180,7 @@ body:has(#welcome:not([hidden])) {
     clip-path: polygon(0 0, 100% 50%, 0 100%);
     margin-left: 7%;
   }
-  &.motion:not(.playing) .mic {
+  &.motion:not(.started) .mic {
     animation: invite 2.8s ease-in-out infinite;
   }
   .phone {
@@ -196,7 +207,8 @@ body:has(#welcome:not([hidden])) {
     align-items: center;
     gap: 0.45em;
     margin: 5% 6% 0;
-    font-size: 1.23cqw;
+    font-size: 1.14cqw;
+    white-space: nowrap;
     font-weight: 500;
   }
   .topic svg {
@@ -213,7 +225,20 @@ body:has(#welcome:not([hidden])) {
     letter-spacing: -0.032em;
     margin: 5% 6% 0;
   }
-  .hint {
+  .hint svg,
+  .reference svg {
+    width: 1.1em;
+    height: 1.1em;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    fill: none;
+  }
+  .hint,
+  .reference {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
     font-size: 1.15cqw;
     margin: 12% 6%;
     color: var(--mint);
@@ -262,7 +287,11 @@ body:has(#welcome:not([hidden])) {
   .mic:after {
     content: '';
     position: absolute;
-    inset: -0.8cqw;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: max(64px, 140%);
+    height: max(64px, 140%);
     border-radius: inherit;
   }
   .mic:focus-visible {
@@ -277,8 +306,11 @@ body:has(#welcome:not([hidden])) {
   }
   time,
   .draft,
-  .save,
+  .reference,
+  .listen,
   .reviewIcon,
+  &.transcribing .dock > svg,
+  &.transcribing .mic svg,
   &.recording .dock > svg,
   &.recording .mic svg,
   &.reviewing .idleIcon,
@@ -286,6 +318,8 @@ body:has(#welcome:not([hidden])) {
   &.reviewing .topic {
     display: none;
   }
+  &.transcribing .topic,
+  &.transcribing .hint,
   &.recording .topic,
   &.recording .hint {
     visibility: hidden;
@@ -301,7 +335,7 @@ body:has(#welcome:not([hidden])) {
       0 0 0 calc(0.12cqw + var(--amp) * 0.32cqw) #82ffce45,
       0 0 0 calc(0.5cqw + var(--amp) * 0.5cqw) #82ffce22;
   }
-  &.recording .mic:before {
+  &.playing.recording .mic:before {
     content: '';
     width: 31%;
     aspect-ratio: 1;
@@ -314,26 +348,51 @@ body:has(#welcome:not([hidden])) {
     left: 68%;
     font: 1cqw monospace;
   }
-  &.reviewing .reviewIcon,
+  &.transcribing .dock {
+    background: none;
+  }
+  &.transcribing.playing .mic {
+    width: 100%;
+    color: var(--mint);
+    background: none;
+    font-size: 1.06cqw;
+  }
+  &.transcribing.playing .mic:before {
+    content: 'Transcribing…';
+  }
+  &.pressing .mic {
+    background: #42ce9e;
+    transform: scale(0.93);
+    transition-duration: 70ms;
+  }
+  &.playing.reviewing .reviewIcon,
   &.reviewing .draft {
     display: block;
   }
   &.reviewing h2 {
     font-size: 1.42cqw;
-    margin-top: 8%;
+    margin-top: 6%;
   }
   .draft {
-    font-size: 1.04cqw;
-    line-height: 1.19;
-    margin: 7% 6%;
+    font-size: 1.025cqw;
+    line-height: 1.18;
+    margin: 5% 6%;
     color: #c3e5dd;
   }
   #finger {
     position: absolute;
     width: 30%;
+    filter: brightness(calc(1 - var(--shadow, 0)));
     pointer-events: none;
     transform-origin: 4% 5%;
+    transition: translate 130ms ease;
     z-index: 2;
+  }
+  &:not(.playing) #finger {
+    translate: 9% 12%;
+  }
+  &.next .topic {
+    font-size: 0.94cqw;
   }
   &.next .topic svg:last-child {
     display: none;
@@ -343,11 +402,29 @@ body:has(#welcome:not([hidden])) {
     margin-left: auto;
     font-size: 0.91em;
   }
-  .draft:after {
-    content: 'Reference answer　⌄';
-    display: block;
-    margin-top: 1em;
+  &.reviewing .reference {
+    display: flex;
+    font-size: 1cqw;
+    margin: 4% 6%;
+  }
+  &.reviewing .listen {
+    display: flex;
+    position: absolute;
+    bottom: 18%;
+    width: 88%;
+    left: 6%;
+    justify-content: space-between;
+    font-size: 0.73cqw;
     color: var(--mint);
+  }
+  .listen span {
+    color: #b4d4cd;
+  }
+  &.motion .phone > :not(.island) {
+    transition: opacity 230ms ease;
+  }
+  &.motion.playing.returning .phone > :not(.island) {
+    opacity: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     &.recording .mic {
@@ -355,7 +432,21 @@ body:has(#welcome:not([hidden])) {
     }
   }
 }
-@media (max-aspect-ratio: 5/4), (max-width: 760px) and (orientation: portrait) {
+@media (max-aspect-ratio: 5/4) and (min-aspect-ratio: 1/1) {
+  #welcome .scene {
+    width: 150svh;
+    left: 69%;
+    transform: translate(-69%, -50%);
+  }
+  #welcome .person,
+  #welcome .portrait {
+    translate: calc((100vw - 125svh) * 0.48) 0;
+  }
+  #welcome h1 {
+    font-size: 5.7vw;
+  }
+}
+@media (aspect-ratio < 1/1), (max-width: 760px) and (orientation: portrait) {
   body:has(#welcome:not([hidden])) {
     main {
       width: 100%;

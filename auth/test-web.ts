@@ -145,27 +145,53 @@ try {
     const ground = demo.locator('.terrain')
     await ground.waitFor()
     const travel = await ground.evaluate(async element => {
-      const ctx = (element as HTMLCanvasElement).getContext('2d')!
-      const trail = () => ctx.getImageData(459, 760, 152, 95).data
-      const first = trail()
+      // Copy in the same frame that renders the WebGL drawing buffer.
+      const scene = element as HTMLCanvasElement
+      const probe = document.createElement('canvas')
+      probe.width = scene.width
+      probe.height = scene.height
+      const ctx = probe.getContext('2d', {willReadFrequently: true})!
+      const sample = async () => {
+        await new Promise(requestAnimationFrame)
+        ctx.clearRect(0, 0, probe.width, probe.height)
+        ctx.drawImage(scene, 0, 0)
+        return {
+          path: ctx.getImageData(459, 760, 152, 95).data,
+          bend: ctx.getImageData(349, 529, 310, 49).data,
+        }
+      }
+      const first = await sample()
       const arm = document.querySelector<HTMLElement>('.arm')!
       const initial = arm.style.transform
       for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
-      const last = trail()
+      const last = await sample()
       return {
-        forward: last.some((channel, i) => Math.abs(channel - first[i]) > 8),
+        forward: last.path.some((channel, i) => Math.abs(channel - first.path[i]) > 8),
+        bend: last.bend.some((channel, i) => Math.abs(channel - first.bend[i]) > 8),
         wrist: arm.style.transform !== initial,
-        mountain: ctx.getImageData(760, 220, 420, 185).data.some(value => value !== 0),
+        // The passing pine can cross the right mountain. The Moon and
+        // distant ridge remain clear throughout the walk.
+        sky: ctx.getImageData(660, 107, 153, 232).data.some(value => value !== 0),
       }
     })
-    assert.deepEqual(travel, {forward: true, wrist: true, mountain: false})
+    assert.deepEqual(travel, {forward: true, bend: true, wrist: true, sky: false})
+    await play.evaluate(el => (el as HTMLButtonElement).click())
+    await demo.getByRole('button', {name: 'Resume'}).waitFor()
+    await demo.locator('time').waitFor()
+    const paused = await play.boundingBox()
+    await page.waitForTimeout(140)
+    assert.deepEqual(await play.boundingBox(), paused)
+    await play.click()
     await page.emulateMedia({reducedMotion: 'reduce'})
     await demo.locator('.ambient').waitFor({state: 'hidden'})
     await ground.waitFor({state: 'hidden'})
     await page.emulateMedia({reducedMotion: 'no-preference'})
     await audio.evaluate(element => { (element as HTMLAudioElement).playbackRate = 3 })
     await page.locator('#welcome.reviewing .draft').waitFor()
-    await demo.getByText(/You change your profile photo/).waitFor()
+    await demo.getByText(/When you lean into a turn/).waitFor()
+    await demo.getByText(/You can edit your answers/).waitFor()
+    await demo.getByRole('button', {name: 'Replay walk'}).waitFor()
+    assert.equal(await demo.locator('h2').textContent(), 'Why does the Moon seem to follow you when you walk?')
     await click('bluesky')
     assert.equal(await heading(), 'Set up your Space')
     assert.equal(page.url(), origin + '/')
@@ -176,7 +202,7 @@ try {
     const prompt = 'Why does the Moon seem to follow you when you walk?'
     cli('add', '--prompt', prompt, '--notebook', 'Everyday puzzles', '--context', 'private test criteria')
     await page.reload()
-    await page.getByText(prompt, {exact: true}).waitFor()
+    await page.locator('#prompt').filter({hasText: prompt}).waitFor()
     await ready()
     assert.equal(logins, 1)
     assert.equal(creates, 1)
@@ -189,7 +215,7 @@ try {
     hold = stalled.promise
     const before = pages
     await page.reload()
-    await page.getByText(prompt, {exact: true}).waitFor({timeout: 2000})
+    await page.locator('#prompt').filter({hasText: prompt}).waitFor({timeout: 2000})
     assert.equal(pages, before)
     const answer = 'My first thought…'
     await page.fill('#reply', answer)

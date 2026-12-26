@@ -1,40 +1,54 @@
-// The painting's path disappears around the bend at y=550. One unit of
-// camera travel is the distance from the eye to the bottom of the frame.
-// Project a point on the ground at z with y = horizon + focal / z.
-const horizon = 540
-const focal = 484
-const nearWidth = 782
-const top = 575
+import { trailRenderer } from './trail-renderer.js'
+
+// One unit of depth reaches the foot of the picture. The camera, path and
+// both verges travel around a continuous 12-unit stretch of shoreline.
+const span = 12
+const horizon = 470
+const focal = 1024 - horizon
+const nearWidth = 764
+const mapHeight = 4096
+const bankLeft = 920
 const clamp = x => Math.min(1, Math.max(0, x))
 function smooth(x) {
   const u = clamp(x)
   return u * u * (3 - 2 * u)
 }
 
-// World space is a twelve-unit stretch of trail. The camera follows a point
-// just ahead of the walker. Trees, stones, shadows and grass all retain their
-// original x and z coordinates until they pass behind the camera.
-const span = 12
-const mapHeight = 512 * span
-function curve(z) {
-  const angle = z * 2 * Math.PI / span
-  return 143 * Math.cos(angle) + 40 * Math.sin(angle * 2)
+function route(z) {
+  const a = (z + 4.85) * 2 * Math.PI / span
+  return 279 * Math.sin(a + 0.82) - 177 * Math.sin(2 * a + 0.47) - 55 * Math.sin(3 * a + 0.68)
+}
+function rise(z) {
+  const a = z * 2 * Math.PI / span
+  return 28 * Math.sin(a + 1.2) + 19 * Math.sin(2 * a - 0.7)
 }
 
 function project(camera, z) {
-  const y = horizon + camera.height / z
-  const x = 425 + (curve(camera.distance + z) - camera.x) / z
-  if (y >= 661) return x
-  // Match the receding end of the path with the painted pass in the hills.
-  const pass = 414 + 184 * Math.exp(-(((y - 574) / 43) ** 2))
-  return pass + (x - pass) * smooth((y - 593) / 68)
+  return 478 + (route(camera.distance + z) - camera.x) / z
+}
+function base(camera, z) {
+  return horizon + (camera.height - rise(camera.distance + z)) / z
+}
+
+// More cross sections in the foreground. No two sections are pinned to
+// the painting, so the same bend grows from the horizon to the near verge.
+function ribbon(camera, sections) {
+  for (let i = 0; i < sections.length; i++) {
+    const row = sections[i]
+    const z = 0.8 + 10.6 * (1 - i / (sections.length - 1)) ** 1.55
+    row.x = project(camera, z) - bankLeft / z
+    row.y = base(camera, z)
+    row.z = z
+    row.v = (camera.distance + z) / span
+    row.opacity = smooth((11.4 - z) / 3.8) * (1 - 0.23 * smooth((z - 3) / 6))
+  }
 }
 
 // Build a repeating ground texture from the painted trail, leaving out the
 // large stones. Those have their own footprints and are projected separately.
 function pathMaterial(image) {
   const texture = document.createElement('canvas')
-  const period = focal
+  const period = 484
   texture.width = nearWidth
   texture.height = period
   const ctx = texture.getContext('2d', { willReadFrequently: true })
@@ -57,17 +71,28 @@ function pathMaterial(image) {
   // past on every few steps. Sample the original grain in the lit areas.
   const sample = ctx.getImageData(0, 0, nearWidth, period).data
   const ground = document.createElement('canvas')
-  ground.width = nearWidth
-  ground.height = mapHeight + 64
+  ground.width = 1600
+  ground.height = mapHeight
   const out = ground.getContext('2d')
+  // Both shoulders belong to the same texture as the trail. Prefilter
+  // leaf litter with the sand so their boundary never breaks into specks.
+  out.fillStyle = '#082720'
+  out.fillRect(0, 0, ground.width, mapHeight)
+  out.globalAlpha = 0.3
+  for (let y = 0; y < mapHeight; y += 256) {
+    for (let x = 0; x < ground.width; x += 320) {
+      out.drawImage(image, 0, 555, 295, 280, x, y, 320, 256)
+    }
+  }
+  out.globalAlpha = 1
   const pixels = out.createImageData(nearWidth, mapHeight)
   const data = pixels.data
-  const sand = [201, 190, 153]
+  const sand = [198, 187, 150]
   let seed = 92
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let y = 0; y < mapHeight; y++) {
     const angle = y * 2 * Math.PI / mapHeight
-    const margin = 12 + 9 * Math.cos(39 * angle) + 5 * Math.sin(93 * angle)
+    const margin = 30 + 20 * Math.sin(3 * angle) + 9 * Math.cos(16 * angle) + 4 * Math.sin(47 * angle)
     const tilt = 0.072 * Math.cos(angle * 2) + 0.04
     const depth = y * 11 * period / mapHeight + 22 * Math.sin(5 * angle)
     const gap = 81 * Math.sin(3 * angle) + 46 * Math.cos(4 * angle)
@@ -75,11 +100,11 @@ function pathMaterial(image) {
     for (let x = 0; x < nearWidth; x++) {
       const i = 4 * (y * nearWidth + x)
       const px = Math.floor(0.81 * x + 74 + gap * 0.56)
-      const py = Math.floor(depth + x * tilt) % period
+      const py = (Math.floor(depth + x * tilt) + period) % period
       const j = 4 * (py * nearWidth + px)
-      const grain = (random() - 0.5) * 41 + (random() - 0.5) * 22
-      const edge = Math.min(x, nearWidth - x) - margin + grain
-      const shade = 0.68 + 0.32 * smooth(edge / 65)
+      const grain = (random() - 0.5) * 16 + (random() - 0.5) * 9
+      const edge = Math.min(x, nearWidth - x) - margin + grain * 0.45
+      const shade = 0.58 + 0.42 * smooth(edge / 74)
       for (let k = 0; k < 3; k++) {
         const light = sample[j + k] * 0.72 + sand[k] * 0.28
         data[i + k] = (light * (1 + sun) + grain) * shade
@@ -87,104 +112,65 @@ function pathMaterial(image) {
       data[i + 3] = 255 * smooth((edge + 9) / 28)
     }
   }
-  out.putImageData(pixels, 0, 0)
-  out.putImageData(pixels, 0, mapHeight, 0, 0, nearWidth, 64)
-
-  // Prefilter more in depth than in width, just as the plane recedes.
-  const levels = [ground]
-  while (levels.length < 7) {
-    const last = levels.at(-1)
-    const level = document.createElement('canvas')
-    level.width = Math.ceil(last.width / Math.SQRT2)
-    level.height = last.height / 2
-    level.getContext('2d').drawImage(last, 0, 0, level.width, level.height)
-    levels.push(level)
-  }
-  return levels
+  const path = document.createElement('canvas')
+  path.width = nearWidth
+  path.height = mapHeight
+  path.getContext('2d').putImageData(pixels, 0, 0)
+  out.drawImage(path, bankLeft - nearWidth / 2, 0)
+  out.globalCompositeOperation = 'destination-in'
+  const edges = out.createLinearGradient(0, 0, ground.width, 0)
+  edges.addColorStop(0, '#0000')
+  edges.addColorStop(0.16, '#000')
+  edges.addColorStop(0.89, '#000')
+  edges.addColorStop(1, '#0000')
+  out.fillStyle = edges
+  out.fillRect(0, 0, ground.width, mapHeight)
+  return ground
 }
 
-function road(image) {
-  const levels = pathMaterial(image)
-  const rows = []
-  for (let y = top; y < 1024; y++) {
-    const s = (y + 0.5 - horizon) / focal
-    const level = Math.min(levels.length - 1, Math.round(-2 * Math.log2(s)))
-    rows.push({ y, texture: levels[level], step: 2 ** level, alpha: smooth((y - top) / 58) })
-  }
-  // Continuous leaf litter under the individual plants. The bank projects
-  // from the same ground plane as the road, even in the gaps between rocks.
-  const shoulder = document.createElement('canvas')
-  shoulder.width = 1650
-  shoulder.height = 514
-  const soil = shoulder.getContext('2d')
-  soil.fillStyle = '#051f1c'
-  soil.fillRect(0, 0, 1650, 512)
-  soil.globalAlpha = 0.41
-  for (let i = 0; i < 5; i++) {
-    soil.drawImage(image, 0, 555, 295, 280, i * 330, 0, 330, 256)
-    soil.save()
-    soil.translate(i * 330, 512)
-    soil.scale(1, -1)
-    soil.drawImage(image, 0, 555, 295, 280, 0, 0, 330, 256)
-    soil.restore()
-  }
-  soil.globalAlpha = 1
-  soil.drawImage(shoulder, 0, 0, 1650, 2, 0, 512, 1650, 2)
-  const gradient = soil.createLinearGradient(1370, 0, 1650, 0)
-  gradient.addColorStop(0, '#072421')
-  gradient.addColorStop(0.68, '#072421')
-  gradient.addColorStop(1, '#07242100')
-  soil.globalCompositeOperation = 'destination-in'
-  soil.fillStyle = gradient
-  soil.fillRect(0, 0, 1650, 512)
-
-  return (ctx, camera) => {
-    for (const row of rows) {
-      const z = camera.height / (row.y + 0.5 - horizon)
-      const width = nearWidth / z
-      const x = project(camera, z) - width / 2
-      const v = (z + camera.distance) * 512 % mapHeight
-      ctx.globalAlpha = row.alpha
-      const edge = x + width + 306 / z
-      const size = 1650 / z
-      ctx.drawImage(shoulder, 0, v % 512, shoulder.width, 2, edge - size, row.y, size, 1)
-      if (edge > size) ctx.drawImage(shoulder, 0, v % 512, 1200, 2, edge - size - 1200 / z, row.y, 1200 / z, 1)
-      ctx.drawImage(row.texture, 0, v / row.step, row.texture.width, 1, x, row.y, width, 1)
-    }
-    ctx.globalAlpha = 1
-  }
-}
-
-// The camera can now see water behind the original near bank. Continue the
-// lake into the area revealed as shoreline rocks pass out of view.
+// Continue open water under the whole near shore. The fade follows the
+// painted bank, above the first leaves on each side of the reflection.
 function water(image) {
   const lake = document.createElement('canvas')
   lake.width = 1086
-  lake.height = 430
+  lake.height = 520
   const ctx = lake.getContext('2d')
-  ctx.drawImage(image, 898, 503, 638, 212, 0, 0, 650, 263)
-  ctx.save()
-  ctx.translate(1300, 0)
-  ctx.scale(-1, 1)
-  ctx.drawImage(image, 898, 503, 638, 212, 0, 0, 650, 263)
-  ctx.restore()
-  ctx.save()
-  ctx.translate(0, 526)
-  ctx.scale(1, -1)
-  ctx.drawImage(lake, 0, 0)
-  ctx.restore()
-  const fade = ctx.createLinearGradient(0, 0, 0, 56)
-  fade.addColorStop(0, '#0000')
-  fade.addColorStop(1, '#000')
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, lake.width, lake.height)
-  // Retain the reflection and the crisp brushwork over open water.
-  const edge = ctx.createLinearGradient(420, 0, 607, 0)
-  edge.addColorStop(0, '#000')
-  edge.addColorStop(1, '#0000')
-  ctx.fillStyle = edge
-  ctx.fillRect(0, 0, lake.width, lake.height)
+  // Sample in two bands to keep the short, horizontal brush strokes. The
+  // second band is offset so no reflected seam ever crosses the inlet.
+  ctx.drawImage(image, 838, 472, 698, 234, 0, 60, lake.width, 286)
+  const lower = document.createElement('canvas')
+  lower.width = lake.width
+  lower.height = 252
+  const near = lower.getContext('2d')
+  near.drawImage(image, 905, 517, 631, 187, 0, 0, lower.width, lower.height)
+  const soft = near.createLinearGradient(0, 0, 0, 78)
+  soft.addColorStop(0, '#0000')
+  soft.addColorStop(1, '#000')
+  near.globalCompositeOperation = 'destination-in'
+  near.fillStyle = soft
+  near.fillRect(0, 0, lower.width, lower.height)
+  ctx.drawImage(lower, 0, 268)
+  const mask = ctx.getImageData(0, 60, lake.width, 195)
+  for (let x = 0; x < lake.width; x++) {
+    const bank = 19 + 52 * (1 - smooth(x / 244)) + Math.max(0, x - 280) * 0.16
+    for (let y = 0; y < 195; y++) {
+      mask.data[4 * (y * lake.width + x) + 3] *= smooth((y - bank) / 42) * smooth(x / 66)
+    }
+  }
+  ctx.putImageData(mask, 0, 60)
+
+  // Fill the old painted bend with the neighboring forest floor. The
+  // moving ribbon now reveals and conceals this inlet on every turn.
+  const thicket = document.createElement('canvas')
+  thicket.width = 268
+  thicket.height = 185
+  const bush = thicket.getContext('2d')
+  bush.filter = 'blur(7px)'
+  bush.fill(new Path2D('M-32 28L64 10L138 33L207 63L195 97L143 142L-30 176Z'))
+  bush.filter = 'none'
+  bush.globalCompositeOperation = 'source-in'
+  bush.drawImage(image, 179, 372, 282, 213, 0, 0, 268, 185)
+  ctx.drawImage(thicket, 0, 0)
   return lake
 }
 
@@ -206,19 +192,24 @@ function verge(art) {
   for (const side of [-1, 1]) {
     scatter(art.rocks, 23, 509, 107, 280, side)
     scatter(art.shrubs, 33, 508, 119, 205, side)
-    scatter(art.grass, 105, 385, 70, 119, side)
+    scatter(art.grass, 105, 362, 66, 119, side)
     scatter(art.pebbles, 14, 273, 146, 55, side)
     scatter(art.pebbles, 22, 196, 373, 14, side)
   }
   scatter(art.shrubs.slice(0, 2), 54, 481, 134, 178, -1)
   scatter(art.grass, 64, 484, 107, 126, 1)
-  scatter(art.grass, 140, 376, 89, 72, -1)
-  scatter(art.grass, 142, 370, 105, 81, 1)
+  scatter(art.grass, 140, 359, 89, 72, -1)
+  scatter(art.grass, 142, 357, 105, 81, 1)
   scatter(art.shrubs.slice(0, 2), 47, 651, 104, 232, -1)
   scatter(art.shrubs.slice(0, 2), 57, 763, 215, 286, -1)
   scatter(art.shrubs.slice(0, 2), 63, 1112, 314, 335, -1)
+  // Taller wildflowers mark the outer edge of the bank. They overlap the
+  // lake and pass under the wrist instead of staying fixed on the painting.
+  for (const z of [1.21, 3.86, 8.55, 10.07]) {
+    items.push({ sprite: art.flowers, width: 280, height: 252, lateral: 584, z })
+  }
   items.sort((a, b) => b.z - a.z)
-  return (ctx, camera) => {
+  return (sprite, camera) => {
     // A circular list keeps far-to-near order through the wrap. Recycle
     // only after the tops of the tallest plants have cleared the frame.
     const eye = camera.distance % span
@@ -227,27 +218,42 @@ function verge(art) {
     for (let i = 0; i < items.length; i++) {
       const item = items[(i + start) % items.length]
       const z = (item.z - eye + span) % span
-      if (z < 0.1 || z > 9.4) continue
-      const scale = 1 / z, y = horizon + camera.height * scale
+      if (z < 0.1 || z > 11.4) continue
+      const scale = 1 / z, y = base(camera, z)
       const left = project(camera, z) + (item.lateral - item.width / 2) * scale
       const width = item.width * scale, height = item.height * scale
       if (left > 1536 || left + width < 0 || y - height > 1024) continue
-      ctx.globalAlpha = smooth((y - 598) / 45) * smooth((z - 0.1) / 0.24)
-      ctx.drawImage(item.sprite, left, y - height, width, height)
+      const opacity = smooth((11.4 - z) / 2.4) * smooth((z - 0.1) / 0.24)
+      sprite(item.sprite, left, y - height, width, height, opacity)
     }
-    ctx.globalAlpha = 1
   }
 }
 
 export function createTrail(canvas, image, trees, plants) {
-  const ctx = canvas.getContext('2d')
-  const path = road(image), lake = water(image), foliage = verge(plants)
-  return ({distance, lift, sway}) => {
-    const camera = { distance, height: focal - lift, x: curve(distance + 0.65) - 237 + sway }
-    ctx.clearRect(0, 0, 1536, 1024)
-    ctx.drawImage(lake, 450, 594)
-    trees(ctx, camera)
-    path(ctx, camera)
-    foliage(ctx, camera)
+  const lake = water(image)
+  const items = verge(plants)
+  const sections = Array.from({ length: 240 }, () => ({}))
+  const images = [lake, ...trees.images, ...Object.values(plants).flat()]
+  const renderer = trailRenderer(canvas, pathMaterial(image), images)
+  if (!renderer) return null
+  return ({distance, lift, sway, sincePlay}) => {
+    const camera = {
+      distance: distance % span,
+      height: focal + rise(distance) - lift,
+      x: route(distance + 0.82) - 141 + sway,
+    }
+    if (sincePlay != null && sincePlay < 1.78) {
+      // On a right turn, plant the pine closer to the path so that its
+      // crown starts behind the phone. Keep this world offset for the pass.
+      const start = distance - sincePlay
+      camera.pineOffset = Math.min(644, (962 - 478) * 2.09 + route(start + 0.82) - 141 - route(start + 2.09))
+    }
+    renderer.begin()
+    renderer.sprite(lake, 450, 504, lake.width, lake.height)
+    trees.draw(renderer.sprite, camera, project, base, sincePlay)
+    ribbon(camera, sections)
+    renderer.ribbon(sections)
+    items(renderer.sprite, camera)
+    renderer.end()
   }
 }
