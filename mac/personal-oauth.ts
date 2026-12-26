@@ -93,14 +93,20 @@ export function personalOAuth(options: {
       try { return await run() } finally { await release() }
     },
   })
+  async function restore(expectedDid?: string) {
+    const did = active()
+    if (!did) throw new LoginError('Sign in first with ./lm login <handle>.')
+    if (expectedDid && did !== expectedDid) throw new LoginError('The AT account changed. Restart the client to switch.')
+    try {
+      // The SDK reads the latest grant under requestLock, rotating only when due.
+      return await client.restore(did)
+    } catch (error) {
+      if (!active()) throw new LoginError('The session ended. Sign in again with ./lm login <handle>.')
+      throw error
+    }
+  }
   return {
-    active,
-    async restore(expectedDid?: string) {
-      const did = active()
-      if (!did) throw new LoginError('Sign in first with ./lm login <handle>.')
-      if (expectedDid && did !== expectedDid) throw new LoginError('The AT account changed. Restart the client to switch.')
-      return client.restore(did)
-    },
+    active, restore,
     async logout() {
       const did = active()
       if (!did) return
@@ -109,9 +115,15 @@ export function personalOAuth(options: {
     },
     async login(handle: string, openBrowser: (url: URL) => void | Promise<void> = browser) {
       if (!isValidHandle(handle)) throw new LoginError('Use an AT handle, for example alice.bsky.social.')
-      if (active()) throw new LoginError('Sign out before signing in again.')
       const signal = AbortSignal.timeout(30_000)
       const {did} = await client.identityResolver.resolve(handle, {signal})
+      // Setup may run again for a new agent host. A renamed handle is fine,
+      // but never silently rebind an existing session to another account.
+      const current = active()
+      if (current) {
+        if (current !== did) throw new LoginError('Sign out before changing accounts.')
+        return restore(did)
+      }
       const result = Promise.withResolvers<OAuthSession>()
       let accepting = true
       await using server = createServer(async (req, res) => {

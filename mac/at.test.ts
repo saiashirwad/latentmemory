@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
-import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs'
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline'
@@ -64,6 +64,28 @@ test('scoped OAuth to a real local PDS creates only personal records and survive
   {
     await using auth = oauth(home, resolver)
     const session = await auth.restore()
+    const noBrowser = () => assert.fail('Existing sign-in should not open a browser')
+    assert.equal((await auth.login(identifier, noBrowser)).did, did)
+    await assert.rejects(auth.login('walkersecond.test', noBrowser), /changing accounts/)
+
+    // Simulate two agents needing the same rotating refresh token at once.
+    // Only the disposable PDS credential is touched.
+    const file = join(home, 'session.json')
+    const previous = JSON.parse(readFileSync(file, 'utf8'))
+    previous.tokenSet.expires_at = new Date(0).toISOString()
+    writeFileSync(file, JSON.stringify(previous))
+    {
+      await using otherClient = oauth(home, resolver)
+      const agents = [auth, otherClient].map(client => spaceAgent(() => client.restore(did)))
+      const results = await Promise.all(agents.map(agent => Effect.runPromise(agent('Notebooks', {}))))
+      for (const rows of results) assert.equal((rows as unknown[]).length, 1)
+    }
+    const renewed = JSON.parse(readFileSync(file, 'utf8'))
+    assert.ok(renewed.tokenSet.refresh_token !== previous.tokenSet.refresh_token, 'Expected a rotated grant')
+    assert.ok(Date.parse(renewed.tokenSet.expires_at) > Date.now())
+    assert.equal(statSync(file).mode & 0o777, 0o600)
+    await using restarted = oauth(home, resolver)
+    assert.equal((await restarted.restore()).did, did)
     const dispatch = spaceAgent(() => auth.restore(session.did))
     const cards = await Effect.runPromise(dispatch('Find', {})) as object[]
     assert.equal(cards.length, 1)
