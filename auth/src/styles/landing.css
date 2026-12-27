@@ -244,8 +244,96 @@ body.landing {
 #words .agent {
   color: var(--agent);
 }
+#words .question {
+  visibility: hidden;
+  animation: none;
+}
+#words .asked {
+  visibility: visible;
+  animation: ask 0.35s ease-out;
+}
+#words .gone {
+  animation: gone 0.4s ease-in forwards;
+}
+.card {
+  position: absolute;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 28px));
+  padding: 14px 16px;
+  background: light-dark(#1f5f63, #a5ecd9);
+  color: light-dark(#f2fff9, #10383a);
+  box-shadow:
+    4px 0 0 light-dark(#1f5f63, #a5ecd9),
+    -4px 0 0 light-dark(#1f5f63, #a5ecd9),
+    0 4px 0 light-dark(#1f5f63, #a5ecd9),
+    0 -4px 0 light-dark(#1f5f63, #a5ecd9);
+  transform-origin: var(--tail) 100%;
+  animation: ask 0.35s ease-out;
+}
+.card::after {
+  content: '';
+  position: absolute;
+  left: clamp(8px, calc(var(--tail) - 4px), calc(100% - 16px));
+  bottom: -12px;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+}
+.card p {
+  font:
+    400 27px/1 'Jersey 10',
+    monospace;
+  text-wrap: balance;
+}
+.card b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 14px;
+  background: light-dark(#f2fff9, #10383a);
+  color: light-dark(#1f5f63, #dcfff4);
+  font:
+    400 25px/1 'Jersey 10',
+    monospace;
+}
+.card b::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: #ee4b4b;
+}
+.card.pressed b {
+  background: #d63c44;
+  color: #fff;
+  transform: translateY(3px) scale(0.97);
+}
+.card.pressed b::before {
+  background: #fff;
+}
+#words .card.gone {
+  animation: gone 0.3s ease-in forwards;
+}
+.paused .card,
 .paused #words span {
   animation-play-state: paused;
+}
+@keyframes ask {
+  0% {
+    transform: translateY(40px) scale(0.1);
+    opacity: 0;
+  }
+  70% {
+    transform: translateY(-4px) scale(1.1);
+    opacity: 1;
+  }
+}
+@keyframes gone {
+  to {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
 }
 @keyframes float {
   0% {
@@ -314,7 +402,7 @@ body.landing {
   #orb,
   .back #orb {
     left: 80%;
-    top: 53%;
+    top: 45%;
   }
   #words span {
     font-size: 25px;
@@ -324,7 +412,24 @@ body.landing {
     font-size: 16px;
   }
 }
+@media (max-width: 380px) {
+  #words .question {
+    font-size: 21px;
+  }
+  .landing main {
+    padding-bottom: 420px;
+  }
+  #orb,
+  .back #orb {
+    top: 46%;
+  }
+}
 @media (max-width: 350px) {
+  #orb,
+  .back #orb {
+    left: 89%;
+    top: 47%;
+  }
   #tab-ahead {
     padding: 0 20px 0 8px;
   }

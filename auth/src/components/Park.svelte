@@ -32,7 +32,7 @@
     const scene = createPark({
       page: root, canvas, words, orbButton,
       text: () => [...document.querySelectorAll('header > *, main > :not([hidden]) > *')],
-    })
+    }, use)
     scene.start(theme)
     park = scene
     dark.addEventListener('change', system)
@@ -42,7 +42,7 @@
     }
   })
 
-  $effect(() => park?.walk(use.walk))
+  $effect(() => park?.walk(use))
 </script>
 
 <div id="park" class={[use.id, { paused }]} bind:this={root}>

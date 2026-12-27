@@ -1,4 +1,6 @@
-// The landing page's pixel park. One loop: desk, walk, bench, walk, home.
+import type { Use } from './copy.ts'
+
+// The landing page's pixel park. Each tab has its own walk; both start and end at the desk.
 export type Theme = 'day' | 'night'
 type Ctx = CanvasRenderingContext2D
 type Leg = { h: number; k: number; toe: number }
@@ -13,6 +15,24 @@ type Pose = {
   phase: number
   think: boolean
   talk: boolean
+  look: boolean
+  recording: boolean
+}
+type Point = { x: number; y: number }
+/** One beat of a walk. Cues fire at a fraction of the way through it. */
+type Step = {
+  name: 'desk' | 'rise' | 'walk' | 'stand' | 'down' | 'bench' | 'up' | 'in' | 'done'
+  time: number
+  from: number
+  to: number
+  /** Which way he faces when he isn't walking. */
+  dir?: number
+  /** Phone in hand at the start and end of the beat; otherwise it's in his pocket. */
+  phone?: [number, number]
+  look?: boolean
+  recording?: boolean
+  bird?: boolean
+  cues?: [number, (head: Point) => void][]
 }
 interface Options {
   page: HTMLElement
@@ -36,6 +56,11 @@ const PAL = {
     trunk: '#7d4a38',
     wall: '#f8dfb6',
     wall2: '#eccb9c',
+    room: '#75658f',
+    room2: '#806f9b',
+    trim: '#f1dcc0',
+    floor: '#a96744',
+    glow: '#ffd9a0',
     roof: '#b5503f',
     roof2: '#973e36',
     wood: '#8a4f36',
@@ -71,6 +96,11 @@ const PAL = {
     trunk: '#2a2450',
     wall: '#f2bf74',
     wall2: '#dc9f5c',
+    room: '#85485c',
+    room2: '#935468',
+    trim: '#e2a983',
+    floor: '#6d3f58',
+    glow: '#ffc27a',
     roof: '#5a3a7c',
     roof2: '#472d68',
     wood: '#5b3a5c',
@@ -96,7 +126,7 @@ const PAL = {
 }
 type Palette = typeof PAL.day
 
-export function createPark({ page, canvas: cv, words, orbButton, text }: Options) {
+export function createPark({ page, canvas: cv, words, orbButton, text }: Options, first: Use) {
   const g = cv.getContext('2d')!
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   let px = 4,
@@ -116,12 +146,12 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     frame = 0
   let bg: HTMLCanvasElement,
     old: HTMLCanvasElement | undefined,
-    script: readonly string[] = []
+    script: Use = first
   let sun = { x: 0, y: 0 },
     pops: [number, number, number][] = [],
     stars: [number, number, number][] = [],
     boxes: DOMRect[] = [],
-    seg: [string, number][] = []
+    steps: Step[] = []
   const hw = 54
   const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
   const rnd = (s: number) => () =>
@@ -167,35 +197,40 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
   }
   function home(q: Ctx) {
     const top = G - 41
-    R(C.wall, 0, top, hw - 3, 41, q)
-    for (let y = top + 3; y < G - 4; y += 6)
-      for (let x = (y & 1) * 4; x < hw - 6; x += 9) R(C.wall2, x, y, 2, 1, q)
-    R(C.wall2, 0, G - 4, hw - 3, 4, q)
-    R(C.wood, 0, G - 1, hw, 1, q)
-    R(C.roof2, hw - 4, top, 3, 14, q)
+    // The near wall is cut away, so this is wallpaper, not brick.
+    R(C.room, 0, top, hw - 3, 41, q)
+    for (let x = 3; x < hw - 5; x += 6) R(C.room2, x, top + 1, 2, 34, q)
+    R(C.trim, 0, G - 6, hw - 5, 1, q)
+    R(C.room2, 0, G - 5, hw - 5, 3, q)
+    R(C.floor, 0, G - 2, hw, 2, q)
+    R(C.wall, hw - 5, top, 3, 39, q)
+    R(C.wall2, hw - 3, top, 1, 39, q)
+    // wall lamp
+    const lx = 40,
+      ly = top + 9
+    for (let y = -9; y < 22; y++)
+      for (let x = -15; x < 10; x++) {
+        const d = Math.hypot(x, y * 0.8)
+        if (d < 16 && (1 - d / 16) * 0.75 > B4[(y & 3) * 4 + (x & 3)]!) R(C.glow, lx + x, ly + y, 1, 1, q)
+      }
+    R(C.iron, lx + 3, ly - 1, 6, 1, q)
+    R(C.iron, lx + 8, ly - 3, 1, 5, q)
+    R(C.lamp, lx - 1, ly - 4, 3, 1, q)
+    R(C.lamp, lx - 2, ly - 3, 5, 2, q)
+    R(C.lamp, lx - 3, ly - 1, 7, 2, q)
     for (let i = 0; i < 16; i++)
       R(i % 4 === 3 ? C.roof2 : C.roof, 0, top - 1 - i, Math.max(0, hw + 4 - i * 2), 1, q)
     R(C.roof2, 0, top, hw + 3, 1, q)
     R(C.roof2, 9, top - 21, 7, 9, q)
     R(C.wood, 8, top - 22, 9, 2, q)
-    R(C.wood, 26, top + 7, 14, 12, q)
-    R(C.glass, 27, top + 8, 12, 10, q)
-    R(C.wood, 32, top + 8, 1, 10, q)
-    R(C.wood, 27, top + 12, 12, 1, q)
     // desk and chair
-    R(C.wood, 3, G - 13, 21, 2, q)
-    R(C.wood, 5, G - 11, 2, 11, q)
-    R(C.wood, 20, G - 11, 2, 11, q)
+    R(C.wood2, 1, G - 9, 24, 2, q)
+    R(C.wood, 3, G - 7, 2, 7, q)
+    R(C.wood, 21, G - 7, 2, 7, q)
     R(C.iron, 29, G - 9, 10, 2, q)
     R(C.iron, 38, G - 20, 2, 12, q)
     R(C.iron, 33, G - 7, 2, 5, q)
     R(C.iron, 30, G - 2, 8, 1, q)
-    // plant
-    R(C.roof, 44, G - 6, 5, 5, q)
-    R(C.leaf[1], 45, G - 12, 1, 6, q)
-    R(C.leaf[0], 43, G - 10, 2, 2, q)
-    R(C.leaf[2], 47, G - 11, 3, 2, q)
-    R(C.leaf[1], 46, G - 14, 2, 3, q)
   }
   function bench(q: Ctx) {
     const x = xb - 17
@@ -250,7 +285,13 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
         R(C.sky[f - i > B4[(y & 3) * 4 + (x & 3)] ? i + 1 : i], x, y, 1, 1, q)
       }
     stars = []
-    boxes = text().map((e) => e.getBoundingClientRect())
+    boxes = text().map((e) => {
+      if (!e.matches('h1, p')) return e.getBoundingClientRect()
+      // Balanced lines are narrower than their box, so measure the letters.
+      const range = document.createRange()
+      range.selectNodeContents(e)
+      return range.getBoundingClientRect()
+    })
     if (theme === 'night')
       for (let n = 0; n < (W * G) / 210; n++) {
         const x = (r() * W) | 0,
@@ -329,6 +370,18 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     '...SSSSSS..',
     '...sSS.....',
   ]
+  const HEAD_UP = [
+    '...HHHHH...',
+    '.HHHHHHSSS.',
+    'HHHHHHSESS.',
+    'HHHHHSSESSS',
+    'HHHsSSSSSS.',
+    'HHHSSSSmm..',
+    '.HHSSSSSS..',
+    '..SSSSSS...',
+    '...SSS.....',
+    '...sSS.....',
+  ]
   const rad = (a: number) => (a * Math.PI) / 180,
     mix = (a: number, b: number, k: number) => a + (b - a) * k,
     ease = (k: number) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k))
@@ -383,6 +436,7 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
       if (phone) {
         R(C.phone, h[0] + (d > 0 ? 0 : -1), h[1] - 5, 2, 5)
         R(C.screen, h[0], h[1] - 4, 1, 3)
+        if (p.recording && clock % 0.9 < 0.55) R('#ff4d4d', h[0] + d * 2, h[1] - 6, 2, 2)
       }
     }
     const type = p.type ? Math.sin(clock * 15) * 0.12 : 0
@@ -399,7 +453,7 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     const blink = clock % 3.7 < 0.12,
       nod = p.think ? Math.round(Math.sin(clock * 1.1) * 0.6) : 0
     art(
-      HEAD,
+      p.look ? HEAD_UP : HEAD,
       x - (d > 0 ? 4 : 6),
       sy - 10 + nod,
       {
@@ -421,87 +475,158 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     return { x: x + d * 5, y: sy - 12 }
   }
 
-  // ---------- one loop: desk, walk, bench, walk, home ----------
-  const seat = 33
+  // ---------- the two walks ----------
+  const seat = 33,
+    ASK = [0.5, 1.4, 2.3, 3.2]
   function plan() {
-    const a = seat + 7
-    seg = [
-      ['desk', 5.2],
-      ['rise', 0.9],
-      ['out', (xb + 7 - a) / speed],
-      ['down', 0.9],
-      ['bench', 10.5],
-      ['up', 0.9],
-      ['on', (xe - xb - 7) / speed],
-      ['turn', 1],
-      ['back', (xe - a) / speed],
-      ['in', 0.9],
-      ['done', 6],
+    const door = seat + 7,
+      small = px === 3,
+      say = (line: string) => (head: Point) => speak(line, head),
+      walk = (from: number, to: number, more: Partial<Step> = {}): Step => ({
+        name: 'walk',
+        time: Math.abs(to - from) / speed,
+        from,
+        to,
+        ...more,
+      }),
+      stay = (name: Step['name'], time: number, x: number, more: Partial<Step> = {}): Step => ({
+        name,
+        time,
+        from: x,
+        to: x,
+        ...more,
+      })
+    // On phones the questions fill the sky, so they clear before he says anything.
+    const clears = small ? [5.2, 5.5, 5.8, 6.1] : [7.6, 7.9, 8.2, 8.5],
+      first = small ? 6.4 : 3.9,
+      leave = first + script.mutters.length * 2.3 + (small ? 0 : 0.6),
+      deskTime = Math.max(leave, clears[3]!) + 1.9
+    const desk = stay('desk', deskTime, seat, {
+      cues: [
+        ...ASK.map((time, i): [number, () => void] => [time / deskTime, () => ask(i)]),
+        ...clears.map((time, i): [number, () => void] => [time / deskTime, () => clear(i)]),
+        ...script.mutters.map((line, i): [number, (head: Point) => void] => [
+          (first + i * 2.3) / deskTime,
+          say(line),
+        ]),
+        [leave / deskTime, say(script.leave)],
+      ],
+    })
+    const rise = stay('rise', 0.9, seat, { to: door })
+    const home = [
+      stay('in', 0.9, door, { to: seat }),
+      stay('done', 6.4, seat, {
+        cues: [
+          [0.06, say(script.home)],
+          [0.5, (head) => speak(script.reply, head, true)],
+        ],
+      }),
     ]
-    total = seg.reduce((s, e) => s + e[1], 0)
+    if (script.id === 'ahead') {
+      const [one, two, three] = script.thoughts,
+        idea = Math.round(W * (small ? 0.5 : 0.34)),
+        sky = Math.min(xb + 44, Math.round(W * 0.9)),
+        up = sun.x >= sky ? 1 : -1
+      steps = [
+        desk,
+        rise,
+        walk(door, idea, { cues: [[small ? 0.1 : 0.35, say(script.stroll)]] }),
+        stay('stand', 3, idea, { dir: 1, phone: [0, 1], cues: [[0.08, say(script.idea)]] }),
+        walk(idea, sky, {
+          phone: [1, 1],
+          recording: true,
+          cues: [
+            [0.04, say(one)],
+            [small ? 0.6 : 0.5, say(two)],
+          ],
+        }),
+        stay('stand', 4.6, sky, { dir: up, look: true, cues: [[0.2, say(script.sky)]] }),
+        walk(sky, xb + 7),
+        stay('down', 0.9, xb + 7, { to: xb }),
+        stay('bench', 8.6, xb, {
+          bird: true,
+          phone: [1, 1],
+          recording: true,
+          cues: [
+            [0.1, say(three)],
+            [0.62, say(script.settled)],
+          ],
+        }),
+        stay('up', 0.9, xb, { to: xb + 7 }),
+        walk(xb + 7, door),
+        ...home,
+      ]
+    } else {
+      const [one, two] = script.recalls,
+        stop = Math.round(W * (small ? 0.5 : 0.4)),
+        lines = (spoken: readonly string[], at: number[]): Step['cues'] =>
+          spoken.map((line, i) => [at[i]!, say(line)])
+      const asks = (x: number, dir: number, question: string) =>
+        stay('stand', 5.2, x, {
+          dir,
+          phone: [0, 1],
+          cues: [
+            [0.12, (head) => showCard(question, head)],
+            [0.68, pressRecord],
+            [0.84, closeCard],
+          ],
+        })
+      steps = [
+        desk,
+        rise,
+        walk(door, stop),
+        asks(stop, 1, one.question),
+        walk(stop, xe, {
+          time: Math.max(8.4, (xe - stop) / speed),
+          phone: [1, 0],
+          recording: true,
+          cues: lines(one.spoken, [0.03, 0.35, 0.66]),
+        }),
+        asks(xe, -1, two.question),
+        walk(xe, stop, {
+          time: Math.max(8.4, (xe - stop) / speed),
+          phone: [1, 0],
+          recording: true,
+          cues: lines(two.spoken, [0.03, 0.35, 0.66]),
+        }),
+        walk(stop, door, { cues: [[0.1, say(script.settled)]] }),
+        ...home,
+      ]
+    }
+    total = steps.reduce((sum, step) => sum + step.time, 0)
   }
-  function at(time: number): [string, number, number] {
+  function at(time: number): [Step, number, number] {
     let i = 0
-    while (i < seg.length - 1 && time >= seg[i][1]) time -= seg[i++][1]
-    return [seg[i][0], time / seg[i][1], time]
+    while (i < steps.length - 1 && time >= steps[i]!.time) time -= steps[i++]!.time
+    const step = steps[i]!
+    return [step, time / step.time, time]
   }
   function pose(time: number): Pose {
-    const [n, k, s] = at(time),
-      a = seat + 7,
-      p: Pose = {
-        name: n,
-        dir: 1,
-        sit: 0,
-        go: 1,
-        phone: 1,
-        type: 0,
-        x: a,
-        phase: 0,
-        think: false,
-        talk: false,
-      }
-    if (n === 'desk') Object.assign(p, { x: seat, dir: -1, sit: 1, go: 0, phone: 0, type: 1 })
-    if (n === 'rise')
-      Object.assign(p, {
-        x: mix(seat, a, ease(k)),
-        dir: k < 0.6 ? -1 : 1,
-        sit: 1 - k,
-        go: 0,
-        phone: 0,
-        type: Math.max(0, 1 - k * 3),
-      })
-    if (n === 'out') p.x = mix(a, xb + 7, k)
-    if (n === 'down') Object.assign(p, { x: mix(xb + 7, xb, ease(k)), sit: k, go: 0 })
-    if (n === 'bench') Object.assign(p, { x: xb, sit: 1, go: 0, think: true })
-    if (n === 'up') Object.assign(p, { x: mix(xb, xb + 7, ease(k)), sit: 1 - k, go: 0 })
-    if (n === 'on') p.x = mix(xb + 7, xe, k)
-    if (n === 'turn') Object.assign(p, { x: xe, go: 0, dir: k < 0.5 ? 1 : -1 })
-    if (n === 'back') {
-      p.x = mix(xe, a, k)
-      p.dir = -1
+    const [step, k, s] = at(time),
+      { name, from, to } = step,
+      seated = name === 'desk' || name === 'done' || name === 'bench',
+      walking = name === 'walk',
+      left = step.time - s,
+      [start, end] = step.phone ?? [0, 0]
+    let dir = step.dir ?? 1
+    if (walking) dir = to > from ? 1 : -1
+    if (name === 'desk' || name === 'in' || name === 'done' || (name === 'rise' && k < 0.6)) dir = -1
+    return {
+      name,
+      x: mix(from, to, walking ? k : ease(k)),
+      dir,
+      sit: seated ? 1 : name === 'down' || name === 'in' ? k : name === 'up' || name === 'rise' ? 1 - k : 0,
+      go: walking ? ease(Math.min(s, left) / 0.22) : 0,
+      // He reaches for it once he's stopped, and pockets it at the end of a beat.
+      phone: start < end ? ease((s - 0.4) / 0.5) : start > end ? ease((left - 0.2) / 0.5) : start,
+      type: name === 'desk' && s < ASK[1]! ? 1 : 0,
+      phase: (mix(from, to, k) * dir) / 23,
+      think: seated,
+      talk: false,
+      look: Boolean(step.look) && k > 0.1 && k < 0.92,
+      recording: Boolean(step.recording),
     }
-    if (n === 'in') Object.assign(p, { x: mix(a, seat, ease(k)), dir: -1, sit: k, go: 0, phone: 0 })
-    if (n === 'done') Object.assign(p, { x: seat, dir: -1, sit: 1, go: 0, phone: 0 })
-    if (p.go) {
-      const left = seg.find((e) => e[0] === n)![1] - s
-      p.go = ease(Math.min(s, left) / 0.22)
-      p.phone = n === 'out' ? ease((s - 0.6) / 0.5) : n === 'back' ? ease((left - 0.5) / 0.5) : 1
-    }
-    p.phase = (p.x * p.dir) / 23
-    return p
   }
-  const CUES: [string, number, number][] = [
-    ['desk', 0.12, 0],
-    ['out', 0.22, 1],
-    ['out', 0.62, 2],
-    ['bench', 0.05, 3],
-    ['bench', 0.36, 4],
-    ['bench', 0.68, 5],
-    ['back', 0.14, 6],
-    ['back', 0.55, 7],
-    ['done', 0.06, 8],
-    ['done', 0.5, 9],
-  ]
   let audio: AudioContext | undefined,
     sound = false,
     talkTill = 0
@@ -522,16 +647,161 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     o.start(n)
     o.stop(n + 0.16)
   }
-  function speak(i: number, head: { x: number; y: number }) {
-    const agent = i === 0 || i === 9,
-      e = document.createElement('span')
-    e.className = agent ? 'agent' : 'me'
-    e.textContent = script[i]! // Lift earlier words clear of a new line.
-    const earlier = [...words.children] as HTMLElement[]
-    earlier.forEach((o, j) => (o.style.translate = `0 ${-62 * (earlier.length - j)}px`))
+  function popAt(e: HTMLElement) {
+    const b = e.getBoundingClientRect()
+    pops.push([(b.left + b.width / 2) / px, (b.top + scrollY - pageTop + 14) / px, clock])
+  }
+  let pile: HTMLElement[] = []
+  /** Scatter the questions over the open sky. Phones have no room for that, so they get a ragged stack. */
+  function placePile() {
+    if (!pile.length) return
+    const gap = 6,
+      small = innerWidth < 700,
+      floor = (G - (small ? 65 : 74)) * px
+    if (small) {
+      let y = floor - pile.reduce((h, e) => h + e.offsetHeight + gap, 0)
+      pile.forEach((e, i) => {
+        const room = innerWidth - e.offsetWidth - 32
+        e.style.left = 16 + Math.max(0, room) * [0, 1, 0.25, 0.8][i % 4]! + 'px'
+        e.style.top = y + 'px'
+        y += e.offsetHeight + gap
+      })
+      return
+    }
+    type Box = { left: number; top: number; right: number; bottom: number }
+    const grow = (b: Box, x: number, y: number): Box => ({
+      left: b.left - x,
+      right: b.right + x,
+      top: b.top - y,
+      bottom: b.bottom + y,
+    })
+    const orb = 12 * px,
+      fixed: Box[] = [
+        ...boxes.map((b) => ({
+          left: b.left,
+          right: b.right,
+          top: b.top + scrollY - pageTop,
+          bottom: b.bottom + scrollY - pageTop,
+        })),
+        { left: sun.x * px - orb, right: sun.x * px + orb, top: sun.y * px - orb, bottom: sun.y * px + orb },
+        // Leave the air above the roof for what he mutters.
+        { left: 0, right: 350, top: (G - 90) * px, bottom: H * px },
+      ]
+    const ideal = [
+      [0.03, 1],
+      [0.42, 0.62],
+      [0.62, 1],
+      [0.9, 0.2],
+    ]
+    // The longest question has the fewest places to go, so it picks first.
+    const order = pile.map((_, i) => i).sort((a, b) => pile[b]!.offsetWidth - pile[a]!.offsetWidth)
+    for (const [padX, padY] of [
+      [30, 16],
+      [20, 8],
+      [12, 3],
+    ]) {
+      const taken = fixed.map((b) => grow(b, padX!, padY!)),
+        spots = new Map<number, Box>()
+      for (const i of order) {
+        const w = pile[i]!.offsetWidth,
+          h = pile[i]!.offsetHeight,
+          right = innerWidth - w - 24,
+          [fx, fy] = ideal[i % 4]!
+        let best: Box | undefined,
+          score = Infinity
+        for (let y = 80; y <= floor - h; y += 6)
+          for (let x = 24; x <= right; x += 12) {
+            const far = Math.hypot(x - (24 + (right - 24) * fx!), (y - (80 + (floor - h - 80) * fy!)) * 1.6)
+            if (far >= score) continue
+            if (taken.some((b) => x < b.right && x + w > b.left && y < b.bottom && y + h > b.top)) continue
+            score = far
+            best = { left: x, top: y, right: x + w, bottom: y + h }
+          }
+        if (!best) continue
+        spots.set(i, best)
+        taken.push(grow(best, padX!, padY!))
+      }
+      pile.forEach((e, i) => {
+        const spot = spots.get(i)
+        // A window too small for all four shows fewer; none may cover the page's text.
+        e.hidden = !spot
+        if (!spot) return
+        e.style.left = spot.left + 'px'
+        e.style.top = spot.top + 'px'
+      })
+      if (spots.size === pile.length) return
+    }
+  }
+  function ask(i: number) {
+    if (i === 0) {
+      pile = script.questions.map((question) => {
+        const e = document.createElement('span')
+        e.className = 'agent question'
+        e.textContent = question
+        words.append(e)
+        return e
+      })
+      placePile()
+    }
+    pile[i]?.classList.add('asked')
+    pops.push([12, G - 34, clock])
+    boop('agent')
+  }
+  function clear(i: number) {
+    const e = pile[i]
+    if (!e) return
+    popAt(e)
+    boop('pop')
+    e.classList.add('gone')
+    e.onanimationend = () => e.remove()
+    if (i === pile.length - 1) pile = []
+  }
+  // The question his phone asks, floating above him until he presses record.
+  let card: HTMLElement | undefined
+  function showCard(question: string, head: Point) {
+    card?.remove()
+    card = document.createElement('div')
+    card.className = 'card'
+    const line = document.createElement('p'),
+      record = document.createElement('b')
+    line.textContent = question
+    record.textContent = 'Record'
+    card.append(line, record)
+    words.append(card)
+    const w = card.offsetWidth,
+      left = Math.max(14, Math.min(innerWidth - w - 14, head.x * px - w / 2))
+    card.style.left = left + 'px'
+    card.style.bottom = (H - head.y + 4) * px + 'px'
+    card.style.setProperty('--tail', head.x * px - left + 'px')
+    boop('agent')
+  }
+  function pressRecord() {
+    card?.classList.add('pressed')
+    boop('me')
+  }
+  function closeCard() {
+    const e = card
+    if (!e) return
+    card = undefined
+    popAt(e)
+    boop('pop')
+    e.classList.add('gone')
+    e.onanimationend = (event) => event.target === e && e.remove()
+  }
+  function speak(line: string, head: Point, agent = false) {
+    const e = document.createElement('span')
+    e.className = agent ? 'agent said' : 'me said'
+    e.textContent = line
     words.append(e)
+    // Lift earlier words clear of a new line.
+    for (const o of words.querySelectorAll<HTMLElement>('.said')) {
+      if (o === e) continue
+      const lift = Number(o.dataset.lift ?? 0) + e.offsetHeight + 6
+      o.dataset.lift = String(lift)
+      o.style.translate = `0 ${-lift}px`
+    }
     const ax = agent ? 14 : head.x,
-      ay = agent ? G - 28 : head.y,
+      ay = agent ? G - 34 : head.y,
       w = e.offsetWidth,
       x = Math.max(14, Math.min(innerWidth - w - 14, ax * px - (agent ? 20 : w / 2)))
     e.style.left = x + 'px'
@@ -543,11 +813,78 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     boop(agent ? 'agent' : 'me')
     if (calm) return
     e.onanimationend = () => {
-      const b = e.getBoundingClientRect()
-      pops.push([(b.left + w / 2) / px, (b.top + scrollY - pageTop + 14) / px, clock])
+      popAt(e)
       boop('pop')
       e.remove()
     }
+  }
+  /** A coding agent in 21 by 15 pixels: title bar, transcript and prompt box. */
+  function agentScreen(scene: string) {
+    const [, k] = at(t),
+      x = 2,
+      y = G - 28,
+      asked = scene === 'desk' ? ASK.filter((time) => k * steps[0]!.time >= time).length : 4,
+      answered = scene === 'done' ? script.answers.filter((_, n) => k > 0.45 + n * 0.08) : [],
+      blink = clock % 1 < 0.55
+    R(C.phone, x - 1, y - 1, 23, 17)
+    R(C.phone, 10, G - 12, 5, 2)
+    R(C.phone, 7, G - 10, 11, 1)
+    R('#1d1836', x, y, 21, 15)
+    R('#463c74', x, y, 21, 2)
+    R('#f0736a', x + 1, y, 1, 1)
+    R('#f5bd4f', x + 3, y, 1, 1)
+    R('#7fce7a', x + 5, y, 1, 1)
+    const work = ['#9a8fd0', '#7fce7a', '#f0736a', '#7fce7a'],
+      wide = [13, 10, 15, 12]
+    for (let i = 0; i < 4; i++) {
+      const row = y + 3 + i * 2
+      if (answered.some((n) => n === i)) {
+        R('#7fce7a', x + 1, row, 2, 1)
+        R('#7fce7a', x + 4, row, wide[i]!, 1)
+      } else if (i < asked) {
+        if (scene !== 'desk' || i < asked - 1 || blink) R('#ffc65c', x + 1, row, 2, 1)
+        R('#ffc65c', x + 4, row, wide[i]!, 1)
+      } else {
+        R('#c9c0ee', x + 1, row, 1, 1)
+        R(work[i]!, x + 3, row, 4 + (((clock * 7 + i * 5) % wide[i]!) | 0), 1)
+      }
+    }
+    R('#6f63a8', x, y + 11, 21, 1)
+    R('#ff9d6b', x + 1, y + 13, 1, 1)
+    const typed = scene === 'done' && k < 0.4 ? Math.floor((k / 0.4) * 14) : 0
+    if (typed) R('#f5eeff', x + 3, y + 13, typed, 1)
+    if (blink || typed) R('#f5eeff', x + 3 + typed, y + 12, 1, 2)
+  }
+  /** A small bird that joins him on the back of the bench. */
+  function bird(k: number, s: number) {
+    const land = ease((k - 0.08) / 0.2),
+      leave = ease((k - 0.88) / 0.12),
+      x = xb + 13 + (1 - land) * 46 + leave * 40,
+      y = G - 24 - (1 - land) * 44 - leave * 46,
+      flying = land < 1 || leave > 0,
+      body = theme === 'day' ? '#3f5f86' : '#a9c4f5',
+      map = { B: body, R: theme === 'day' ? '#e4615a' : '#f0a0b8', E: '#1a1030', Y: '#f5bd4f', L: C.iron }
+    if (flying) {
+      const up = s % 0.24 < 0.12
+      art(
+        up ? ['.B..B..', '.BBBB..', 'YEBRBBB'] : ['.......', 'YEBBBBB', '.BBRB..', '..BB...'],
+        x,
+        y,
+        map,
+        leave > 0,
+      )
+      return
+    }
+    const hop = s % 2.3 < 0.16 ? 1 : 0,
+      peck = s % 3.1 > 2.7
+    art(
+      peck
+        ? ['.......', '.BBBBB.', 'BEBRBBB', 'Y.RRB..', '..L.L..']
+        : ['.BB....', 'YEBBB..', '.RRBBBB', '.RRBB..', '..L.L..'],
+      x,
+      y - hop,
+      map,
+    )
   }
   function draw() {
     g.drawImage(bg, 0, 0)
@@ -572,13 +909,14 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
             hw + 20 + ((i * 47) % (W - hw - 20)) + Math.sin(clock * 0.5 + i) * 6,
             G - 7 - ((i * 5) % 17) + Math.sin(clock * 0.8 + i * 3) * 3,
           )
-    } else
+    } else {
+      const busy = [...boxes, ...[...words.children].map((e) => e.getBoundingClientRect())]
       for (let i = 0; i < 9; i++) {
         const x = ((clock * (9 + (i % 3)) + (i * W) / 4.3 + (i % 2) * 13) % (W + 40)) - 20,
           y = G * (0.1 + ((i * 37) % 50) / 100) + Math.sin(clock * 0.7 + i) * 2,
           f = ((clock * 5 + i * 1.7) % 3) | 0
         if (
-          !boxes.some(
+          !busy.some(
             (b) =>
               x * px > b.left - 36 && x * px < b.right + 8 && y * px > b.top - 20 && y * px < b.bottom + 6,
           )
@@ -594,20 +932,13 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
             { X: '#7c3f3b' },
           )
       }
-    // laptop
-    const p = pose(t),
-      s = C.screen,
-      end = p.name === 'done'
-    R(C.phone, 7, G - 23, 13, 10)
-    R(s, 8, G - 22, 11, 8)
-    R(C.phone, 5, G - 14, 16, 1)
-    if (end && at(t)[1] > 0.42)
-      art(['......X', '.....X.', 'X...X..', '.X.X...', '..X....'], 10, G - 20, { X: '#2b7f5c' })
-    else if (p.name === 'desk' || end)
-      for (let i = 0; i < 3; i++) R('#8a7ba8', 10, G - 20 + i * 2, 3 + (((clock * 3 + i * 3) % 5) | 0))
-    else art(['.XXX.', 'X...X', '...X.', '..X..', '.....', '..X..'], 11, G - 21, { X: '#c2543f' })
+    }
+    const p = pose(t)
+    agentScreen(p.name)
     p.talk = clock < talkTill
-    const head = person(p)
+    const head = person(p),
+      [step, k, s] = at(t)
+    if (step.bird) bird(k, s)
     pops = pops.filter((o) => clock - o[2] < 0.38)
     for (const [x, y, b] of pops) {
       const k = (clock - b) / 0.38
@@ -625,13 +956,10 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     fade = Math.max(0, fade - dt * 1.6)
     const head = draw()
     let o = 0
-    for (const [n, d] of seg) {
-      for (const [m, k, i] of CUES)
-        if (m === n) {
-          const c = o + d * k
-          if (was < c && t >= c) speak(i, head)
-        }
-      o += d
+    const due = (time: number) => was < time && t >= time
+    for (const { time, cues = [] } of steps) {
+      for (const [k, run] of cues) if (due(o + time * k)) run(head)
+      o += time
     }
     if (t >= total) t = 0
   }
@@ -650,16 +978,15 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
   }
   function restart() {
     words.replaceChildren()
+    pile = []
+    card = undefined
     pops = []
     t = 0
     if (calm) {
-      t = 0
-      for (const [n, d] of seg) {
-        if (n === 'bench') break
-        t += d
-      }
-      t += 4
-      speak(5, draw())
+      // Without motion, hold on one moment of him talking.
+      const still = steps.findIndex((step) => step.recording)
+      t = steps.slice(0, still).reduce((sum, step) => sum + step.time, 0) + steps[still]!.time * 0.5
+      speak(script.id === 'ahead' ? script.thoughts[0] : script.recalls[0].spoken[0], draw())
     }
   }
   function layout() {
@@ -684,22 +1011,23 @@ export function createPark({ page, canvas: cv, words, orbButton, text }: Options
     page.style.setProperty('--soil', (H - G - 3) * px + 'px')
     plan()
     paint()
+    placePile()
     t = Math.min(t, total - 0.1)
     draw()
   }
 
   const resize = new ResizeObserver(layout)
   return {
-    start(first: Theme) {
-      theme = first
-      C = PAL[first]
+    start(sky: Theme) {
+      theme = sky
+      C = PAL[sky]
       layout()
       resize.observe(page)
       void document.fonts.load("30px 'Jersey 10'")
       frame = requestAnimationFrame(tick)
     },
-    walk(lines: readonly string[]) {
-      script = lines
+    walk(next: Use) {
+      script = next
       layout()
       restart()
     },
