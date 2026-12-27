@@ -1,15 +1,19 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser'
   import { SpaceError } from '../../space.ts'
   import { storageFor } from '../lib/cache.ts'
   import { canWriteReplies, explainSpaceError } from '../lib/session.ts'
   import Account from './Account.svelte'
-  import { uses, type Use } from '../lib/copy.ts'
+  import { back, engineering, product, type Use } from '../lib/copy.ts'
   import Help from './Help.svelte'
   import Park from './Park.svelte'
   import SignIn from './SignIn.svelte'
   import Walk from './Walk.svelte'
+
+  let { variant }: { variant?: 'product' } = $props()
+  // The page picks its script once; it never changes while open.
+  const uses: [Use, Use] = untrack(() => [variant === 'product' ? product : engineering, back])
 
   type Screen =
     | { kind: 'welcome' }
@@ -202,7 +206,9 @@
 <main>
   <div id="welcome" class={use.id} role="tabpanel" aria-labelledby="tab-{use.id}" hidden={screen.kind !== 'welcome'}>
     <h1>{use.headline}</h1>
-    <p class="intro">{use.line}</p>
+    {#if use.line}
+      <p class="intro">{use.line}</p>
+    {/if}
     {#if offerHandle}
       <SignIn disabled={!ready} onedit={() => error = ''} onsubmit={signIn} />
     {/if}

@@ -312,6 +312,21 @@ body.landing {
 .card.pressed b::before {
   background: #fff;
 }
+#words .ramble {
+  animation-duration: 5.6s;
+}
+#words .agent.said {
+  animation-duration: 5.4s;
+}
+.card.saved {
+  padding: 8px 12px;
+}
+.card.saved::after {
+  content: none;
+}
+.card.saved p {
+  font-size: 23px;
+}
 #words .card.gone {
   animation: gone 0.3s ease-in forwards;
 }
@@ -325,7 +340,7 @@ body.landing {
     opacity: 0;
   }
   70% {
-    transform: translateY(-4px) scale(1.1);
+    transform: translateY(-4px) scale(1.04);
     opacity: 1;
   }
 }
@@ -344,7 +359,7 @@ body.landing {
     opacity: 1;
   }
   8% {
-    transform: translateY(-4px) scale(1.12);
+    transform: translateY(-4px) scale(1.05);
     animation-timing-function: ease-out;
   }
   11% {
@@ -356,7 +371,7 @@ body.landing {
     opacity: 1;
   }
   100% {
-    transform: translateY(-38px) scale(1.2);
+    transform: translateY(-38px) scale(1.05);
     opacity: 0;
   }
 }
@@ -425,10 +440,17 @@ body.landing {
   }
 }
 @media (max-width: 350px) {
+  /* Think back has no sentence under its headline, so give its replies the height instead. */
+  .landing main:has(#welcome.back:not([hidden])) {
+    padding-bottom: 520px;
+  }
   #orb,
   .back #orb {
     left: 89%;
     top: 47%;
+  }
+  .back #orb {
+    top: 41%;
   }
   #tab-ahead {
     padding: 0 20px 0 8px;

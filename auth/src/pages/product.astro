@@ -1,0 +1,11 @@
+---
+// The landing page with product decisions in Think ahead, to compare with the engineering ones on /.
+import Layout from '../layouts/Layout.astro'
+import Session from '../components/Session.svelte'
+import '@fontsource/jersey-10/400.css'
+import '../styles/landing.css'
+---
+<Layout landing>
+  <meta slot="head" name="robots" content="noindex" />
+  <Session client:load variant="product" />
+</Layout>

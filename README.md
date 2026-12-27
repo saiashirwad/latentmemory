@@ -6,7 +6,7 @@ Tell an agent, “Keep building. Leave anything that needs my judgment for my wa
 
 The iPhone and your agent sign in independently to the same AT Protocol account. Your personal Space on your data server holds the questions and finished walks. The Mac can be asleep.
 
-[Read the reference for building another app](SPACES.md) · [See how a walk works](DESIGN.md) · [Explore file storage tests](tests/at-pds/BLOBS.md)
+[Read what it’s for](VISION.md) · [Read the reference for building another app](SPACES.md) · [See how a walk works](DESIGN.md) · [Explore file storage tests](tests/at-pds/BLOBS.md)
 
 ## Try it
 
