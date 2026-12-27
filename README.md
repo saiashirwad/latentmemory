@@ -10,7 +10,7 @@ The iPhone and your agent sign in independently to the same AT Protocol account.
 
 ## Try it
 
-[Sign in on the web](https://latentmemory.app/) with Bluesky or your AT Protocol handle. If your provider supports Spaces and you don’t have one yet, choose **Create my Space**. Use the same account on your iPhone and Mac. Each client keeps its own sign-in.
+[Sign in on the web](https://latentmemory.app/) with Bluesky. If your account is hosted elsewhere, cancel or let that sign-in fail and the site will ask for your AT Protocol handle. If your provider supports Spaces and you don’t have one yet, choose **Create my Space**. Use the same account on your iPhone and Mac. Each client keeps its own sign-in.
 
 At your desk, type or use your computer’s dictation. Choose a topic to jump to a question, or use the arrows to move between questions. **Finish walk** saves all your replies together on this device. The site syncs them to your Space right away if it can, or when you reconnect or reopen the site. If you previously gave the website read-only access, choose **Allow replies** once before finishing.
 
@@ -70,7 +70,7 @@ The website can create your personal Space on request, read the app collection a
 
 The browser keeps prompts and visible context in local storage. It discards a question cache older than seven days when you return. Drafts and finished walks awaiting sync are stored separately by account. Only finished walks sync. A confirmed upload removes its local copy. If a question changed or closed, the site returns the reply to drafts for you to review. Clearing browser data can erase unsynced work.
 
-Astro builds the static website in `auth/site/`. Its pages and shared layout live in `auth/src/pages/` and `auth/src/layouts/`. A Svelte island manages the session, account setup and question editor. The illustrated phone and park use Astro components with a separate animation loop timed to the recording.
+Astro builds the static website in `auth/site/`. Its pages and shared layout live in `auth/src/pages/` and `auth/src/layouts/`. A Svelte island manages the session, account setup and question editor. The landing page’s pixel park is drawn on a canvas by `auth/src/lib/park.ts`, and its words live in `auth/src/lib/copy.ts`.
 
 For local development, run `npm ci --prefix auth` and `npm run dev --prefix auth -- --port 5190`. Open [the walk](http://127.0.0.1:5190/). The dev server uses loopback OAuth. The release command `npm run build:web --prefix auth` uses the production OAuth registration.
 

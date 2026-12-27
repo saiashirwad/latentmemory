@@ -27,7 +27,9 @@
   },
   "dependencies": {
     "@atproto/oauth-client-browser": "0.6.2",
-    "@atproto/syntax": "0.8.0"
+    "@atproto/syntax": "0.8.0",
+    "@fontsource-variable/winky-sans": "6.0.0",
+    "@fontsource/jersey-10": "6.0.0"
   },
   "overrides": {
     "@astrojs/language-server": {

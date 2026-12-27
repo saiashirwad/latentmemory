@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { isValidHandle } from '@atproto/syntax'
-  import Arrow from './Arrow.svelte'
 
   interface Props {
     disabled: boolean
@@ -18,7 +17,7 @@
 
     const handle = input.value.trim().replace(/^@/, '').toLowerCase()
     if (!isValidHandle(handle)) {
-      input.setCustomValidity('Enter your complete handle, such as you.bsky.social.')
+      input.setCustomValidity('Enter your complete handle, such as you.example.com.')
       input.reportValidity()
       return
     }
@@ -31,23 +30,23 @@
   }
 </script>
 
-<h1>Take a thought<br />for a walk.</h1>
 <form id="handle" onsubmit={submit}>
-  <span aria-hidden="true">@</span>
-  <input
-    bind:this={input}
-    id="account-handle"
-    aria-label="AT Protocol handle"
-    required
-    maxlength="254"
-    spellcheck="false"
-    autocapitalize="off"
-    autocomplete="username"
-    placeholder="you.bsky.social"
-    oninput={() => {
-      input.setCustomValidity('')
-      onedit()
-    }}
-  />
-  <button id="sign-in" type="submit" {disabled}>Sign in <Arrow /></button>
+  <label for="account-handle">Or sign in with your handle</label>
+  <div>
+    <input
+      bind:this={input}
+      id="account-handle"
+      required
+      maxlength="254"
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="username"
+      placeholder="you.example.com"
+      oninput={() => {
+        input.setCustomValidity('')
+        onedit()
+      }}
+    />
+    <button id="continue" {disabled}>Continue</button>
+  </div>
 </form>

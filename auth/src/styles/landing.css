@@ -1,0 +1,358 @@
+body.landing {
+  --plank: light-dark(#e08d6c, #4a4090);
+  --agent: light-dark(#7a2230, #ffd98f);
+  position: relative;
+  min-height: max(100svh, 640px);
+  overflow-x: clip;
+  background: light-dark(#f3b190, #201d4c);
+  font-size: 20px;
+  font-weight: 450;
+  line-height: 1.35;
+}
+.landing header {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 16px;
+  padding-block: 20px;
+  min-height: 0;
+}
+.landing .brand {
+  font-size: 23px;
+  font-weight: 650;
+}
+#sign-in {
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 18px;
+  background: var(--ink);
+  color: var(--on);
+  font-size: 18px;
+  font-weight: 550;
+  white-space: nowrap;
+  clip-path: polygon(
+    4px 0,
+    calc(100% - 4px) 0,
+    calc(100% - 4px) 4px,
+    100% 4px,
+    100% calc(100% - 4px),
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 4px) 100%,
+    4px 100%,
+    4px calc(100% - 4px),
+    0 calc(100% - 4px),
+    0 4px,
+    4px 4px
+  );
+}
+#sign-in:disabled {
+  opacity: 1;
+}
+#sign-in svg {
+  width: 18px;
+  height: 16px;
+}
+[role='tablist'] {
+  grid-column: 2;
+  display: flex;
+  gap: 6px;
+}
+[role='tab'] {
+  height: 44px;
+  background: var(--plank);
+  font-size: 19px;
+  font-weight: 550;
+  text-align: center;
+  white-space: nowrap;
+  transition: transform 0.15s;
+}
+[role='tab'][aria-selected='true'] {
+  background: var(--ink);
+  color: var(--on);
+}
+#tab-ahead {
+  padding: 0 32px 0 20px;
+  clip-path: polygon(
+    0 0,
+    calc(100% - 16px) 0,
+    calc(100% - 16px) 4px,
+    calc(100% - 12px) 4px,
+    calc(100% - 12px) 8px,
+    calc(100% - 8px) 8px,
+    calc(100% - 8px) 12px,
+    calc(100% - 4px) 12px,
+    calc(100% - 4px) 16px,
+    100% 16px,
+    100% calc(100% - 16px),
+    calc(100% - 4px) calc(100% - 16px),
+    calc(100% - 4px) calc(100% - 12px),
+    calc(100% - 8px) calc(100% - 12px),
+    calc(100% - 8px) calc(100% - 8px),
+    calc(100% - 12px) calc(100% - 8px),
+    calc(100% - 12px) calc(100% - 4px),
+    calc(100% - 16px) calc(100% - 4px),
+    calc(100% - 16px) 100%,
+    0 100%
+  );
+}
+#tab-back {
+  padding: 0 20px 0 32px;
+  clip-path: polygon(
+    100% 0,
+    16px 0,
+    16px 4px,
+    12px 4px,
+    12px 8px,
+    8px 8px,
+    8px 12px,
+    4px 12px,
+    4px 16px,
+    0 16px,
+    0 calc(100% - 16px),
+    4px calc(100% - 16px),
+    4px calc(100% - 12px),
+    8px calc(100% - 12px),
+    8px calc(100% - 8px),
+    12px calc(100% - 8px),
+    12px calc(100% - 4px),
+    16px calc(100% - 4px),
+    16px 100%,
+    100% 100%
+  );
+}
+#tab-ahead:hover {
+  transform: translateX(3px);
+}
+#tab-back:hover {
+  transform: translateX(-3px);
+}
+:is([role='tab'], #sign-in):focus-visible {
+  outline: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+.landing main {
+  position: relative;
+  z-index: 1;
+  width: auto;
+  margin: 0;
+  padding: clamp(20px, 6svh, 64px) var(--edge) 300px;
+  pointer-events: none;
+}
+.landing main :is(form, a) {
+  pointer-events: auto;
+}
+.landing h1 {
+  width: fit-content;
+  max-width: 8.5em;
+  font-size: clamp(46px, min(7.2vw, 13svh), 108px);
+  font-weight: 650;
+  line-height: 0.98;
+}
+.landing .intro {
+  width: fit-content;
+  max-width: 25em;
+  margin-top: 18px;
+  color: inherit;
+  font-size: clamp(20px, 1.7vw, 25px);
+  text-wrap: balance;
+}
+.landing #signing-account {
+  color: inherit;
+}
+#welcome.back {
+  text-align: center;
+}
+#welcome.back :is(h1, .intro, form) {
+  margin-inline: auto;
+}
+#welcome.back h1 {
+  max-width: 10em;
+  font-weight: 380;
+}
+.landing:has(#welcome.back:not([hidden])) #error {
+  text-align: center;
+}
+#handle {
+  width: min(100%, 420px);
+  margin-top: 24px;
+  text-align: left;
+}
+#handle div {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+#handle input {
+  min-width: 0;
+  height: 48px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+#continue {
+  flex: none;
+  height: 48px;
+  padding: 0 18px;
+  background: var(--ink);
+  color: var(--on);
+  font-weight: 550;
+}
+#park {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#park canvas {
+  position: absolute;
+  inset: 0;
+  image-rendering: pixelated;
+}
+#orb {
+  position: absolute;
+  left: 76%;
+  top: 43%;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.back #orb {
+  left: 86%;
+}
+#words {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#words span {
+  position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 36px);
+  font:
+    400 30px/1 'Jersey 10',
+    monospace;
+  text-wrap: balance;
+  transition: translate 0.25s;
+  animation: float 3.9s linear forwards;
+}
+#words .agent {
+  color: var(--agent);
+}
+.paused #words span {
+  animation-play-state: paused;
+}
+@keyframes float {
+  0% {
+    transform: translateY(var(--rise)) scale(0.1);
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  8% {
+    transform: translateY(-4px) scale(1.12);
+    animation-timing-function: ease-out;
+  }
+  11% {
+    transform: translateY(0) scale(1);
+    animation-timing-function: steps(36);
+  }
+  95% {
+    transform: translateY(-36px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-38px) scale(1.2);
+    opacity: 0;
+  }
+}
+#park footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: var(--soil, 48px);
+  min-height: 0;
+  gap: 24px;
+  color: light-dark(#f6e3d3, #d5cdf5);
+  font-size: 17px;
+}
+#park footer > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  text-decoration: none;
+}
+@media (max-width: 699px) {
+  .landing header {
+    grid-template-columns: 1fr auto;
+    gap: 14px 8px;
+    padding-top: 14px;
+  }
+  .landing .brand {
+    font-size: 21px;
+  }
+  #sign-in {
+    grid-column: 2;
+    padding: 0 13px;
+    font-size: 16px;
+  }
+  [role='tablist'] {
+    grid-area: 2 / 1 / 3 / 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .landing main {
+    padding-top: 18px;
+    padding-bottom: 335px;
+  }
+  #orb,
+  .back #orb {
+    left: 80%;
+    top: 53%;
+  }
+  #words span {
+    font-size: 25px;
+  }
+  #park footer {
+    gap: 20px;
+    font-size: 16px;
+  }
+}
+@media (max-width: 350px) {
+  #tab-ahead {
+    padding: 0 20px 0 8px;
+  }
+  #tab-back {
+    padding: 0 8px 0 20px;
+  }
+  .landing .brand {
+    font-size: 18px;
+  }
+  #sign-in {
+    padding: 0 9px;
+    gap: 6px;
+    font-size: 15px;
+  }
+}
+@media (max-height: 779px) and (min-width: 700px) {
+  .landing h1 {
+    font-size: clamp(44px, min(7.2vw, 9svh), 108px);
+  }
+  .landing main {
+    padding-top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #words span {
+    animation: none;
+  }
+  [role='tab'] {
+    transition: none;
+  }
+}

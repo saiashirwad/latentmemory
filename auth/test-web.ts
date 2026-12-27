@@ -32,11 +32,10 @@ try {
   const errors: string[] = []
   context.on('weberror', event => errors.push(event.error().name))
   const headers = Object.fromEntries(readFileSync(resolve(site.path, '_headers'),'utf8').split('\n/')[0].split('\n').slice(1)
-    .map(line => line.replace('connect-src https:', 'connect-src http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
+    .map(line => line.replace('connect-src https:', 'connect-src https://bsky.social http://localhost:* http://127.0.0.1:*').trim().split(/: (.*)/).slice(0, 2)))
   const provider = Promise.withResolvers<void>()
-  const sand = Promise.withResolvers<void>()
-  const assets = new Set<string>()
   let logins = 0
+  let bluesky = false
   let creates = 0
   let pages = 0
   let checks = 0
@@ -49,9 +48,6 @@ try {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin === origin) {
-      const name = url.pathname.split('/').pop()!.split('.')[0]
-      assets.add(name)
-      if (name === 'sand') await sand.promise
       return route.fulfill({path: resolve(site.path, url.pathname.slice(1) || 'index.html'), headers})
     }
     if (url.origin === auth && url.pathname === '/oauth/authorize') {
@@ -62,6 +58,10 @@ try {
       const {redirect} = await response.json()
       assert.equal(new URL(redirect).origin, origin)
       return route.fulfill({status:302, headers:{location:redirect}})
+    }
+    if (url.origin === 'https://bsky.social') {
+      bluesky = true
+      return route.abort('failed')
     }
     if (url.origin === plcDirectoryUrl) {
       const response = await route.fetch()
@@ -119,137 +119,42 @@ try {
     return page.locator('#heading').innerText()
   }
   try {
-    // A late texture must not leave a floating phone or block sign-in.
-    await page.goto(origin, {waitUntil: 'domcontentloaded'})
+    await page.goto(origin)
     await page.locator('#sign-in:enabled').waitFor()
-    assert.ok(await page.locator('#play').isHidden())
-    sand.resolve()
-    await page.locator('walk-demo[data-ready]').waitFor()
-    for (const name of ['bend', 'tap', 'recall', 'DMMono']) assert.ok(!assets.has(name), 'Loaded ' + name + ' too early')
-    // The narrated example must work under the site's CSP without a microphone.
-    const demo = page.locator('#welcome')
-    const audio = demo.locator('audio')
-    await audio.evaluate(element => { (element as HTMLAudioElement).muted = true })
-    // The button travels with the wrist. Click where the person sees
-    // it rather than waiting for its bounding rectangle to stop moving.
-    const play = demo.locator('#play')
-    await play.waitFor()
-    const phone = demo.locator('.phone')
-    const firstPrompt = 'Does dropping a Tokio JoinHandle cancel the task?'
-    await phone.getByText(firstPrompt).waitFor()
-    // Check the app's point measurements outside the rotating wrist.
-    const layout = () => phone.evaluate(el => {
-      const screen = el.cloneNode(true) as HTMLElement
-      Object.assign(screen.style, {position: 'fixed', width: '393px', height: '765px'})
-      document.body.append(screen)
-      try {
-        const box = (selector: string) => screen.querySelector(selector)!.getBoundingClientRect()
-        const label = box('.subject'), chevron = box('.topic .chevron'), primary = box('.mic')
-        return {
-          aligned: Math.abs(chevron.top + chevron.height / 2 - label.top - label.height / 2) < 0.5,
-          chevron: chevron.width, width: primary.width, height: primary.height,
-          center: primary.left + primary.width / 2 - screen.getBoundingClientRect().left,
-        }
-      } finally { screen.remove() }
-    })
-    assert.deepEqual(await layout(), {aligned: true, chevron: 12, width: 189, height: 60, center: 196.5})
-    const promptTop = await phone.locator('h2').evaluate(el => (el as HTMLElement).offsetTop)
-    const button = await play.boundingBox()
-    assert.ok(button)
-    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
-    await page.locator('#welcome.recording .mic').waitFor()
-    await demo.locator('#finger[src]').evaluate(el => (el as HTMLImageElement).decode())
-    assert.ok(assets.has('recall') && assets.has('tap'))
-    assert.deepEqual(await layout(), {aligned: true, chevron: 12, width: 64, height: 64, center: 196.5})
-    assert.equal(await phone.locator('h2').evaluate(el => (el as HTMLElement).offsetTop), promptTop)
-    await phone.locator('.topic').waitFor({state: 'hidden'})
-    await phone.locator('.hint').waitFor({state: 'hidden'})
-    // The park background stays still. The lawn, trees, and path share
-    // the moving terrain, including in the distant bend.
-    assert.equal(await demo.locator('.world').evaluate(el => getComputedStyle(el).transform), 'none')
-    const ground = demo.locator('.terrain')
-    await ground.waitFor()
-    await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 0.8)
-    const travel = await ground.evaluate(async element => {
-      // Copy in the same frame that renders the WebGL drawing buffer.
-      const scene = element as HTMLCanvasElement
-      const probe = document.createElement('canvas')
-      probe.width = scene.width
-      probe.height = scene.height
-      const ctx = probe.getContext('2d', {willReadFrequently: true})!
-      const sample = async () => {
-        await new Promise(requestAnimationFrame)
-        ctx.clearRect(0, 0, probe.width, probe.height)
-        ctx.drawImage(scene, 0, 0)
-        return {
-          path: ctx.getImageData(459, 760, 152, 95).data,
-          lawn: ctx.getImageData(801, 820, 145, 96).data,
-          bend: ctx.getImageData(486, 632, 198, 65).data,
-        }
+    if (process.env.LM_TEST_SHOTS) {
+      for (const [width, height] of [[1360, 830], [390, 844], [320, 568]]) {
+        await page.setViewportSize({width, height})
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflows at ' + width)
+        await page.screenshot({path: resolve(process.env.LM_TEST_SHOTS, 'welcome-' + width + '.png')})
       }
-      const first = await sample()
-      const arm = document.querySelector<HTMLElement>('.arm')!
-      const initial = arm.style.transform
-      // Compare half a step, independent of the display refresh rate.
-      const clock = document.querySelector('audio')!
-      const start = clock.currentTime
-      while (clock.currentTime < start + .32 && !clock.paused) await new Promise(requestAnimationFrame)
-      const last = await sample()
-      return {
-        forward: last.path.some((channel, i) => Math.abs(channel - first.path[i]) > 8),
-        bend: last.bend.some((channel, i) => Math.abs(channel - first.bend[i]) > 8),
-        lawn: last.lawn.some((channel, i) => Math.abs(channel - first.lawn[i]) > 8),
-        wrist: arm.style.transform !== initial,
-        sky: ctx.getImageData(0, 0, 56, 42).data.some(value => value !== 0),
-      }
-    })
-    assert.deepEqual(travel, {forward: true, bend: true, lawn: true, wrist: true, sky: false})
-    await play.evaluate(el => (el as HTMLButtonElement).click())
-    await demo.getByRole('button', {name: 'Resume'}).waitFor()
-    await demo.locator('time').waitFor()
-    const paused = await play.boundingBox()
-    await page.waitForTimeout(140)
-    assert.deepEqual(await play.boundingBox(), paused)
-    await play.click()
-    await page.emulateMedia({reducedMotion: 'reduce'})
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    // In reduced motion the rendered path stays visible, frozen in place.
-    await ground.waitFor()
-    const still = await demo.locator('.arm').evaluate(el => (el as HTMLElement).style.transform)
-    await page.waitForTimeout(110)
-    assert.equal(await demo.locator('.arm').evaluate(el => (el as HTMLElement).style.transform), still)
-    await page.emulateMedia({reducedMotion: 'no-preference'})
-    // Let both questions play through. The fixture serves whole assets
-    // without range requests, so arbitrary seeks are not guaranteed.
-    await audio.evaluate(element => { (element as HTMLAudioElement).playbackRate = 4 })
-    await page.locator('#welcome.reviewing .draft').waitFor()
-    assert.deepEqual(await layout(), {aligned: true, chevron: 0, width: 189, height: 60, center: 268.5})
-    assert.match(await phone.locator('.draft').innerText(), /detaches the task/)
-    assert.ok(await phone.locator('.discard').isVisible() && await phone.locator('.add').isVisible())
-    await phone.getByText(/guard across .await/).waitFor()
-    await demo.getByText(/You can edit your answers/).waitFor()
-    await phone.locator('time').waitFor()
-    assert.match(await phone.locator('time').innerText(), /^00:0[01]$/)
-    await phone.getByText(/pop the job inside a little block/).waitFor()
-    await demo.getByRole('button', {name: 'Replay walk'}).waitFor()
-    await phone.getByText(firstPrompt).waitFor()
-    const handle = page.getByRole('textbox', {name: 'AT Protocol handle'})
-    await handle.fill('walker')
+      await page.setViewportSize({width: 390, height: 844})
+    }
+    assert.ok(await page.locator('#handle').isHidden())
+    await click('tab-back')
+    await page.getByRole('heading', {name: 'Can you still explain it?'}).waitFor()
+    await page.keyboard.press('ArrowRight')
+    await page.getByRole('heading', {name: 'Your agent prompts you.'}).waitFor()
+    await page.getByRole('button', {name: 'Switch to night'}).click()
+    await page.getByRole('button', {name: 'Switch to day'}).click()
     await click('sign-in')
+    await page.getByText('Couldn’t reach Bluesky. Please try again.').waitFor()
+    assert.ok(bluesky)
+    const handle = page.getByRole('textbox', {name: 'Or sign in with your handle'})
+    await handle.fill('walker')
+    await click('continue')
     assert.equal(await handle.evaluate(el => (el as HTMLInputElement).validity.customError), true)
     await handle.fill('missing.test')
-    await click('sign-in')
+    await click('continue')
     await page.getByText(/Couldn’t reach your provider/).waitFor()
     assert.equal(logins, 0)
     await handle.fill('@Walker.Test')
     const brand = page.locator('.brand')
     const beforeRedirect = await brand.boundingBox()
     await handle.press('Enter')
-    await page.getByText('Signing in', {exact: true}).waitFor()
+    await page.getByText('Signing in…', {exact: true}).waitFor()
     assert.equal(await page.locator('#signing-account').textContent(), '@walker.test')
     assert.deepEqual(await brand.boundingBox(), beforeRedirect)
     assert.ok(await page.locator('#help').isHidden())
-    await page.locator('.landscape img').evaluate(el => (el as HTMLImageElement).decode())
     provider.resolve()
     assert.equal(await heading(), 'Set up your Space')
     assert.equal(page.url(), origin + '/')
@@ -286,9 +191,6 @@ try {
     assert.equal(await position(), 2)
     assert.equal(await page.inputValue('#reply'), answer)
     assert.equal(writes, 0)
-    assert.ok(await page.locator('.landscape').isVisible())
-    await page.setViewportSize({width: 1360, height: 830})
-    assert.ok(await page.locator('.landscape').isHidden())
     if (process.env.LM_TEST_SHOTS) {
       for (const [width,height] of [[1360,830],[390,844],[320,568]]) {
         await page.setViewportSize({width,height})
@@ -297,6 +199,8 @@ try {
     }
     await page.setViewportSize({width: 1360, height: 830})
     const checked = checks
+    await click('help')
+    await page.locator('#details').getByRole('button', {name: 'Close'}).click()
     await click('refresh')
     await ready()
     assert.equal(checks, checked + 1)
@@ -431,7 +335,7 @@ try {
     const waiting = Promise.withResolvers<void>()
     hold = waiting.promise
     await page.reload()
-    await page.getByText('Checking your Space', {exact:true}).waitFor()
+    await page.getByText('Checking your Space…', {exact:true}).waitFor()
     assert.ok(await page.locator('#walk').isHidden())
     assert.equal(await page.evaluate(did => localStorage.getItem('lm:questions:1:' + did), did), null)
     hold = undefined
@@ -445,8 +349,10 @@ try {
     // Restore an actual grant from the read-only website using the new client.
     await page.evaluate(() => sessionStorage.setItem('test:readOnly', 'true'))
     await page.reload()
-    await page.fill('#account-handle', 'walker.test')
     await click('sign-in')
+    await page.locator('#account-handle').waitFor()
+    await page.fill('#account-handle', 'walker.test')
+    await click('continue')
     await ready()
     await page.evaluate(() => sessionStorage.removeItem('test:readOnly'))
     await page.reload()

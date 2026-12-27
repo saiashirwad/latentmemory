@@ -1,17 +1,13 @@
 ---
 import Layout from '../layouts/Layout.astro'
 import Session from '../components/Session.svelte'
-import WalkDemo from '../components/WalkDemo.astro'
-import '../styles/editor.css'
-import '../styles/demo.css'
-import '../styles/phone.css'
+import '@fontsource/jersey-10/400.css'
+import '../styles/landing.css'
 ---
-<Layout>
+<Layout landing>
   <Fragment slot="head">
-    <meta name="description" content="Your agent leaves questions for your walk. Think out loud and bring your answers back to your personal AT Protocol Space." />
+    <meta name="description" content="Your agent saves questions for your walk. Talk through open decisions, or explain what you learned from memory." />
     <link rel="canonical" href="https://latentmemory.app/" />
   </Fragment>
-  <Session client:load>
-    <WalkDemo />
-  </Session>
+  <Session client:load />
 </Layout>

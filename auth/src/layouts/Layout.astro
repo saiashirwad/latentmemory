@@ -1,26 +1,27 @@
 ---
-import outfit from '../assets/Outfit.woff2?url'
+import '@fontsource-variable/winky-sans'
 import '../styles/site.css'
 
 interface Props {
   title?: string
   article?: boolean
+  landing?: boolean
 }
 
-const {title, article} = Astro.props
+const {title, article, landing} = Astro.props
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content={article ? '#042d32' : '#09201c'} />
+    <meta name="theme-color" content={landing ? '#ee9f86' : '#fff6ea'} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={landing ? '#17153a' : '#1c1942'} media="(prefers-color-scheme: dark)" />
     <title>{title ? `${title} · Latent Memory` : 'Latent Memory'}</title>
     <link rel="icon" href="/icon.png" />
-    <link rel="preload" href={outfit} as="font" type="font/woff2" crossorigin />
     <slot name="head" />
   </head>
-  <body class:list={[{privacy: article}]}>
+  <body class:list={[{privacy: article, landing}]}>
     <slot />
   </body>
 </html>
